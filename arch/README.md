@@ -215,7 +215,7 @@ flowchart TB
 | Observability | 192.168.1.137 | Prometheus :9090, Grafana :3000, OTel :4318 | [grafana-installer](https://github.com/vishwasraiborde19/dev-ops/tree/main/infra-installers/observability-monitoring/grafana-installer) |
 | Keycloak | https://192.168.1.143:8443 | SSO realm `lab` | [keycloak-installer](https://github.com/vishwasraiborde19/dev-ops/tree/main/infra-installers/keycloak/keycloak-installer) |
 | ai-hub | 192.168.1.122 | AI tooling VM | mcp-vm-worker-agent |
-| MCP worker agents | `http://<vm>:8765/mcp` on .42 .44 .13 .137 .122 .143 | Claude Code runs commands/files/jobs on VMs | [mcp-vm-worker-agent](https://github.com/vishwasraiborde19/dev-ops/tree/main/vm-management/mcp-vm-worker-agent) |
+| MCP worker agents | `http://<vm>:8765/mcp` on .42 .44 .13 .137 .122 .143 | Claude Code runs commands/files/jobs on VMs | [mcp-vm-worker-agent](https://github.com/vishwasraiborde19/ai-labs/tree/main/mcp-agents/mcp-vm-worker-agent) |
 | Proxmox VE | https://192.168.1.30:8006, https://192.168.1.40:8006 | hypervisors for every VM | manual |
 | Old Harbor | 192.168.1.34 | **Retired** 2026-11-14 (VM broke); replaced by .173 | — |
 
