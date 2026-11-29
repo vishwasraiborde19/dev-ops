@@ -19,7 +19,7 @@ Straight from git, on the VM:
 
 ```bash
 git clone https://github.com/vishwasraiborde19/ai-labs
-./vm/mcp-vm-worker-agent/install.sh --name my-vm
+./vm-management/mcp-vm-worker-agent/install.sh --name my-vm
 ```
 
 From a machine that can SSH to the VM:
