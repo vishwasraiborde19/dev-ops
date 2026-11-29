@@ -14,7 +14,7 @@ If it builds, pushes to Harbor, gets pulled by the cluster, starts, writes its l
 volume and `/canary` says `OK`, the platform is healthy.
 
 Registry setup (insecure HTTP registry for Docker and containerd, projects, robot accounts, pull secrets):
-[tool-box/harbour/runbook.md](https://github.com/vishwasraiborde19/ai-labs/blob/main/mcp-agents/tool-box/harbour/runbook.md).
+[infra-installers/harbour/runbook.md](../infra-installers/harbour/runbook.md).
 
 ## Endpoints
 
@@ -104,7 +104,7 @@ Pick one. Both produce `192.168.1.173/infracanary/infra-canary:0.2.0`, non-root,
 ### Docker
 
 One-time: Harbor serves plain HTTP, so add it to Docker's `insecure-registries` and log in
-([runbook §2](https://github.com/vishwasraiborde19/ai-labs/blob/main/mcp-agents/tool-box/harbour/runbook.md#2-docker-add-the-registry-log-in-push-pull)):
+([runbook §2](../infra-installers/harbour/runbook.md#2-docker-add-the-registry-log-in-push-pull)):
 
 ```bash
 # /etc/docker/daemon.json  ->  { "insecure-registries": ["192.168.1.173"] }   then: sudo systemctl restart docker
@@ -147,9 +147,9 @@ Check the push: portal → *Projects → infracanary → Repositories → infra-
 Prerequisites (once per cluster / namespace):
 
 1. Harbor project **infracanary** exists and the robot has push + pull on it
-   ([runbook §1](https://github.com/vishwasraiborde19/ai-labs/blob/main/mcp-agents/tool-box/harbour/runbook.md#1-projects-and-robot-accounts)).
+   ([runbook §1](../infra-installers/harbour/runbook.md#1-projects-and-robot-accounts)).
 2. Every node's containerd accepts `http://192.168.1.173`
-   ([runbook §3](https://github.com/vishwasraiborde19/ai-labs/blob/main/mcp-agents/tool-box/harbour/runbook.md#3-kubernetes-nodes-let-containerd-pull-over-http)).
+   ([runbook §3](../infra-installers/harbour/runbook.md#3-kubernetes-nodes-let-containerd-pull-over-http)).
 3. The pull secret, below.
 
 ```bash

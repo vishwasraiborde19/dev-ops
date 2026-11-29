@@ -27,7 +27,7 @@ spec:
         runAsGroup: 10001
         fsGroup: 10001          # Longhorn volume is chowned to this group on mount, so the app can write
       imagePullSecrets:
-      - name: harbor-pull     # robot account with pull on Harbor project "infracanary" (ai-labs repo, mcp-agents/tool-box/harbour/runbook.md)
+      - name: harbor-pull     # robot account with pull on Harbor project "infracanary" (infra-installers/harbour/runbook.md)
       containers:
       - name: infra-canary
         image: vishwasraiborde19/infra-canary-img

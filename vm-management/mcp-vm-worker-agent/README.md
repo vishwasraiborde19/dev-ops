@@ -18,7 +18,7 @@ the tokens that grant that access.
 Straight from git, on the VM:
 
 ```bash
-git clone https://github.com/vishwasraiborde19/ai-labs
+git clone https://github.com/vishwasraiborde19/dev-ops
 ./vm-management/mcp-vm-worker-agent/install.sh --name my-vm
 ```
 

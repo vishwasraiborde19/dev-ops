@@ -3,7 +3,7 @@ pipeline {
 	stages {
 		stage('Checkout') {
 			steps {
-				git url: 'https://github.com/vishwasraiborde19/ai-labs.git', credentialsId: '144a2a6e-2625-4e8a-879a-8be974d9ca2b', branch: 'main'
+				git url: 'https://github.com/vishwasraiborde19/dev-ops.git', credentialsId: '144a2a6e-2625-4e8a-879a-8be974d9ca2b', branch: 'main'
 			}
 		}
 
