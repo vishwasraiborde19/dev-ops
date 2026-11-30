@@ -1,0 +1,218 @@
+---
+# Java 25 on the Jenkins server.
+#
+# Always:
+#   - installs OpenJDK 25 (Ubuntu package), keeping the server's current default `java` and `javac`
+#   - points Maven runs of the Jenkins user at JDK 25 (~jenkins/.mavenrc), so builds need no Jenkinsfile change
+# Only with jenkins_run_on_java25=true:
+#   - also runs the Jenkins service itself on Java 25 (systemd drop-in) and restarts it; if Jenkins does not
+#     come back, the drop-in is removed, Jenkins is restarted on its previous Java and the run fails.
+#     Needs Jenkins 2.534 or newer (LTS 2.541.1+). Running builds are interrupted by the restart.
+#
+# Idempotent: a second run reports no changes and does not restart anything.
+#
+# Vars (inventory group_vars/all/jenkins.yml, or extra vars):
+#   target                    host pattern, default jenkins
+#   jenkins_user              jenkins
+#   jenkins_run_on_java25     false
+#   jenkins_health_url        http://127.0.0.1:8080/login   (add the --prefix path if Jenkins uses one)
+#   jenkins_start_timeout     240   seconds to wait for Jenkins after the restart
+- name: Jenkins Java 25
+  hosts: "{{ target | default('jenkins') }}"
+  become: true
+  gather_facts: true
+  serial: 1
+  vars:
+    build_user: "{{ jenkins_user | default('jenkins') }}"
+    switch_runtime: "{{ jenkins_run_on_java25 | default(false) | bool }}"
+    health_url: "{{ jenkins_health_url | default('http://127.0.0.1:8080/login') }}"
+    start_timeout: "{{ jenkins_start_timeout | default(240) | int }}"
+    jdk_arch: "{{ {'x86_64': 'amd64', 'aarch64': 'arm64'}[ansible_facts.architecture] }}"
+    jdk_home: "/usr/lib/jvm/java-25-openjdk-{{ jdk_arch }}"
+    dropin_dir: /etc/systemd/system/jenkins.service.d
+    dropin: "{{ dropin_dir }}/z-java25.conf"
+  tasks:
+    - name: Check host
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.distribution == 'Ubuntu'
+          - ansible_facts.distribution_version is version('22.04', '>=')
+          - ansible_facts.architecture in ['x86_64', 'aarch64']
+        fail_msg: Ubuntu 22.04 or newer on x86_64 / aarch64 only
+
+    - name: Jenkins user
+      ansible.builtin.getent:
+        database: passwd
+        key: "{{ build_user }}"
+
+    - name: Jenkins home
+      ansible.builtin.set_fact:
+        build_home: "{{ getent_passwd[build_user][4] }}"
+
+    # ------------------------------------------------------------------ Jenkins runtime pre-check
+    # Done before anything changes, so an unsupported Jenkins fails the run without side effects.
+    - name: Jenkins version
+      when: switch_runtime
+      block:
+        - name: Installed Jenkins package
+          ansible.builtin.command: dpkg-query -W -f=${Version} jenkins
+          register: jenkins_pkg
+          changed_when: false
+          check_mode: false
+
+        - name: Jenkins must support Java 25
+          ansible.builtin.assert:
+            that: jenkins_pkg.stdout is version('2.534', '>=')
+            fail_msg: >-
+              Jenkins {{ jenkins_pkg.stdout }} cannot run on Java 25. Upgrade it to LTS 2.541.1 or newer first,
+              or run without jenkins_run_on_java25 (builds still get Java 25).
+
+    # ------------------------------------------------------------------ JDK 25
+    # Installing a newer JDK moves `java` to it when the alternative is on automatic, and a Jenkins that does
+    # not support Java 25 then fails at its next start. So the current choice is pinned before anything is installed.
+    - name: Pin the current default java and javac
+      ansible.builtin.shell: |
+        set -e
+        for name in java javac; do
+          state=$(update-alternatives --query "$name" 2>/dev/null) || continue    # none installed yet
+          if echo "$state" | grep -qx 'Status: auto'; then
+            value=$(echo "$state" | sed -n 's/^Value: //p')
+            update-alternatives --set "$name" "$value" >/dev/null
+            echo "pinned $name to $value"
+          fi
+        done
+      register: pin
+      changed_when: "'pinned' in pin.stdout"
+
+    - name: Install OpenJDK 25
+      ansible.builtin.apt:
+        name: openjdk-25-jdk-headless
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+      environment:
+        NEEDRESTART_MODE: l      # list services that want a restart, do not restart them
+
+    # ------------------------------------------------------------------ builds
+    - name: Maven runs of {{ build_user }} use JDK 25
+      ansible.builtin.blockinfile:
+        path: "{{ build_home }}/.mavenrc"
+        create: true
+        owner: "{{ build_user }}"
+        group: "{{ build_user }}"
+        mode: "0644"
+        marker: "# {mark} ANSIBLE MANAGED: Java for Maven builds"
+        block: |
+          export JAVA_HOME={{ jdk_home }}
+
+    - name: Verify
+      when: not ansible_check_mode
+      block:
+        - name: javac of JDK 25
+          ansible.builtin.command: "{{ jdk_home }}/bin/javac -version"
+          register: javac
+          changed_when: false
+          failed_when: javac.rc != 0 or 'javac 25' not in (javac.stdout + javac.stderr)
+
+        - name: Maven as {{ build_user }}
+          ansible.builtin.command: >-
+            runuser -u {{ build_user }} -- env HOME={{ build_home }}
+            sh -c 'command -v mvn >/dev/null || { echo NO-MAVEN; exit 0; }; mvn -version'
+          register: mvn
+          changed_when: false
+          failed_when: >-
+            mvn.rc != 0 or ('NO-MAVEN' not in mvn.stdout and 'Java version: 25' not in mvn.stdout)
+
+        - name: Build tools
+          ansible.builtin.debug:
+            msg: >-
+              {{ 'WARNING: mvn is not on the PATH of ' ~ build_user ~ '; the pipelines call mvn, so install Maven 3.6.3+.'
+                 if 'NO-MAVEN' in mvn.stdout else mvn.stdout_lines }}
+
+    # ------------------------------------------------------------------ Jenkins runtime (opt-in)
+    - name: Run Jenkins on Java 25
+      when: switch_runtime
+      block:
+        - name: Drop-in directory
+          ansible.builtin.file:
+            path: "{{ dropin_dir }}"
+            state: directory
+            mode: "0755"
+
+        - name: Drop-in selecting Java 25
+          ansible.builtin.copy:
+            dest: "{{ dropin }}"
+            mode: "0644"
+            content: |
+              # Managed by Ansible (jenkins/java.yml). Delete this file to return to the previous Java.
+              [Service]
+              Environment="JENKINS_JAVA_CMD={{ jdk_home }}/bin/java"
+          register: dropin_file
+
+        - name: Restart Jenkins and wait for it
+          when: dropin_file.changed and not ansible_check_mode
+          block:
+            - name: Restart Jenkins
+              ansible.builtin.systemd:
+                name: jenkins
+                state: restarted
+                daemon_reload: true
+
+            - name: Jenkins answers again
+              ansible.builtin.uri:
+                url: "{{ health_url }}"
+                status_code: [200, 403]
+              register: health
+              until: health is succeeded
+              retries: "{{ (start_timeout | int / 5) | int }}"
+              delay: 5
+
+          rescue:
+            - name: Remove the drop-in
+              ansible.builtin.file:
+                path: "{{ dropin }}"
+                state: absent
+
+            # a crash loop leaves the unit blocked ("start request repeated too quickly") until this
+            - name: Clear the failed state
+              ansible.builtin.command: systemctl reset-failed jenkins
+              changed_when: true
+              failed_when: false
+
+            - name: Restart Jenkins on its previous Java
+              ansible.builtin.systemd:
+                name: jenkins
+                state: restarted
+                daemon_reload: true
+
+            - name: Jenkins answers on its previous Java
+              ansible.builtin.uri:
+                url: "{{ health_url }}"
+                status_code: [200, 403]
+              register: back
+              until: back is succeeded
+              retries: "{{ (start_timeout | int / 5) | int }}"
+              delay: 5
+              ignore_errors: true
+
+            - name: Report
+              ansible.builtin.fail:
+                msg: >-
+                  Jenkins did not come back on Java 25. It was restarted on its previous Java and
+                  {{ 'answers again' if back is succeeded else 'DOES NOT ANSWER at ' ~ health_url ~ ': check it now' }}.
+                  See: journalctl -u jenkins
+
+    - name: Java processes of Jenkins
+      ansible.builtin.shell: >-
+        pid=$(systemctl show -p MainPID --value jenkins 2>/dev/null);
+        [ "${pid:-0}" != 0 ] && readlink -f /proc/$pid/exe || echo "jenkins service not running here"
+      register: running
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Summary
+      ansible.builtin.debug:
+        msg:
+          - "JDK 25: {{ jdk_home }} (used by Maven builds of {{ build_user }})"
+          - "Jenkins itself runs on: {{ running.stdout }}"

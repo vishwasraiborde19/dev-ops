@@ -1,0 +1,7 @@
+# The Jenkins server. Semaphore inventory "jenkins" (file) points here.
+all:
+  children:
+    jenkins:
+      hosts:
+        jenkins-server:
+          ansible_host: CHANGE_ME          # the server's LAN address

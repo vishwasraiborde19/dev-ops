@@ -1,0 +1,4 @@
+# java.yml playbook settings (see the header of ../../../java.yml for all of them).
+jenkins_user: jenkins
+# true also moves the Jenkins service to Java 25 and restarts it (needs Jenkins LTS 2.541.1 or newer).
+jenkins_run_on_java25: false
