@@ -35,11 +35,11 @@ Both are set in the inventory ([hosts.yaml](../../semaphore/playbooks-library/ku
    with `.13` in Semaphore's `known_hosts`.
 2. **Repository**: Semaphore checks out `main` from GitHub, so `hosts.yaml` with `nas-server` must be
    there (merge the branch, or point the Semaphore repository at the branch for this run).
-3. **Semaphore**, in project `proxmox01`:
+3. **Semaphore**, in project `dev-ops`:
    1. *Linux: static IP* with CLI args `--limit=nas-server` (pins 192.168.1.13; skip if the router reserves it).
    2. *Kubespray: add workers* with CLI args `--limit=nas-server`. Adds the node with its label and taint.
    3. *K8s: Longhorn prerequisites*: `open-iscsi`, `nfs-common`, `cryptsetup`, `iscsid` on every node.
-      (Re-run `semaphore/bootstrap.py` once to create this template.)
+      (Re-run [`bootstrap.py`](../../semaphore/playbooks-library/semaphore/bootstrap.py) once to create this template.)
 4. **Install Longhorn** from the installer VM:
    ```bash
    cd infra-installers/kube/longhorn

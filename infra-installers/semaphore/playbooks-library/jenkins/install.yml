@@ -1,0 +1,406 @@
+---
+# Jenkins LTS (pinned version) on Java 25 with a standard set of plugins, plus the tools the pipelines call
+# (git, Maven, Docker, kubectl). Works on an empty server, upgrades an existing one, and repairs one that
+# broke on its plugins.
+#
+# An existing JENKINS_HOME (jobs, credentials, users) is kept. Before the version or plugins change, Jenkins is
+# stopped and the home is archived to jenkins_backup_dir (without workspaces, caches and logs).
+# Nothing is ever deleted: the reset options move things aside.
+# Jenkins runs as the systemd service jenkins.service (from the package), enabled to start at boot.
+#
+#   --check        shows what would be done and stops
+#   second run     changes nothing
+#
+# Vars (inventory group_vars/all/jenkins.yml, or extra vars):
+#   target                        host pattern, default jenkins
+#   jenkins_version               LTS package version (required)
+#   jenkins_plugins               plugin ids to have installed (required); missing ones are added with their
+#                                 dependencies, installed ones are not upgraded
+#   jenkins_reset                 one-off, default none:
+#                                   plugins  move the plugins folder aside and install only jenkins_plugins
+#                                            (repair after a bad plugin update; jobs and credentials stay)
+#                                   home     move the whole JENKINS_HOME aside and start empty
+#   jenkins_finish_dpkg           false; true first completes an interrupted package install
+#                                 (dpkg --configure -a, without starting services)
+#   jenkins_install_docker        true: Docker from Ubuntu if no docker command exists, and jenkins joins the
+#                                 docker group (that is root-equivalent on this server)
+#   jenkins_install_kubectl       true
+#   kubectl_version, kubectl_sha256   pinned kubectl (sha256 per architecture)
+#   plugin_manager_version, plugin_manager_sha256   Jenkins plugin installation manager tool
+#   jenkins_home                  /var/lib/jenkins
+#   jenkins_backup_dir            /var/backups/jenkins
+#   jenkins_health_url            http://127.0.0.1:8080/login
+#   jenkins_start_timeout         300 seconds
+- name: Jenkins
+  hosts: "{{ target | default('jenkins') }}"
+  become: true
+  gather_facts: true
+  serial: 1
+  vars:
+    build_user: jenkins
+    build_home: "{{ jenkins_home | default('/var/lib/jenkins') }}"
+    backup_dir: "{{ jenkins_backup_dir | default('/var/backups/jenkins') }}"
+    reset: "{{ jenkins_reset | default('none') }}"
+    finish_dpkg: "{{ jenkins_finish_dpkg | default(false) | bool }}"
+    with_docker: "{{ jenkins_install_docker | default(true) | bool }}"
+    with_kubectl: "{{ jenkins_install_kubectl | default(true) | bool }}"
+    health_url: "{{ jenkins_health_url | default('http://127.0.0.1:8080/login') }}"
+    start_timeout: "{{ jenkins_start_timeout | default(300) | int }}"
+    jdk_arch: "{{ {'x86_64': 'amd64', 'aarch64': 'arm64'}[ansible_facts.architecture] }}"
+    jdk_home: "/usr/lib/jvm/java-25-openjdk-{{ jdk_arch }}"
+    stamp: "{{ ansible_facts.date_time.iso8601_basic_short }}"
+    plugin_tool: "/opt/jenkins-plugin-manager/jenkins-plugin-manager-{{ plugin_manager_version }}.jar"
+  tasks:
+    - name: Check host and vars
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.distribution == 'Ubuntu'
+          - ansible_facts.distribution_version is version('22.04', '>=')
+          - ansible_facts.architecture in ['x86_64', 'aarch64']
+          - jenkins_version is defined and jenkins_version is version('2.541.1', '>=')
+          - jenkins_plugins is defined and jenkins_plugins | length > 0
+          - jenkins_plugins | reject('match', '^[a-z0-9][a-z0-9-]*$') | list | length == 0
+          - reset in ['none', 'plugins', 'home']
+          - build_home is match('^/[A-Za-z0-9._/-]+$') and build_home | length > 5
+        fail_msg: >-
+          Ubuntu 22.04+ (x86_64 / aarch64); set jenkins_version (2.541.1 or newer) and jenkins_plugins
+          (plain plugin ids); jenkins_reset is none, plugins or home
+
+    # ------------------------------------------------------------------ current state (changes nothing)
+    - name: Interrupted package installs
+      ansible.builtin.command: dpkg --audit
+      register: audit
+      changed_when: false
+      check_mode: false
+
+    - name: Stop on an interrupted install
+      ansible.builtin.assert:
+        that: audit.stdout | trim | length == 0 or finish_dpkg
+        fail_msg: "{{ ['A package install on this server never finished. Run again with jenkins_finish_dpkg=true, or run sudo dpkg --configure -a yourself.'] + audit.stdout_lines }}"
+
+    - name: Installed Jenkins
+      ansible.builtin.command: dpkg-query -W "-f=${db:Status-Status} ${Version}" jenkins
+      register: pkg
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Existing home and plugins
+      ansible.builtin.shell: |
+        [ -f {{ build_home }}/config.xml ] || [ -d {{ build_home }}/jobs ] && echo HOME
+        for p in {{ jenkins_plugins | join(' ') }}; do
+          [ -f {{ build_home }}/plugins/$p.jpi ] || [ -f {{ build_home }}/plugins/$p.hpi ] || echo "$p"
+        done
+        true
+      register: found
+      changed_when: false
+      check_mode: false
+
+    - name: Plan
+      ansible.builtin.set_fact:
+        installed_version: >-
+          {{ pkg.stdout.split()[1] if pkg.rc == 0 and pkg.stdout.split() | length == 2
+             and pkg.stdout.split()[0] not in ['config-files', 'not-installed'] else '' }}
+        home_exists: "{{ 'HOME' in found.stdout_lines }}"
+        wanted_plugins: >-
+          {{ jenkins_plugins if reset != 'none' else found.stdout_lines | reject('equalto', 'HOME') | list }}
+
+    - name: No downgrades
+      ansible.builtin.assert:
+        that: installed_version | length == 0 or installed_version is version(jenkins_version, '<=')
+        fail_msg: >-
+          Jenkins {{ installed_version }} is installed, newer than jenkins_version {{ jenkins_version }}.
+          Raise jenkins_version.
+
+    - name: What will change
+      ansible.builtin.set_fact:
+        changing: "{{ installed_version != jenkins_version or wanted_plugins | length > 0 or reset != 'none' }}"
+
+    - name: Show the plan
+      ansible.builtin.debug:
+        msg:
+          - "Jenkins: {{ installed_version or 'not installed' }} -> {{ jenkins_version }}"
+          - "Existing home: {{ 'yes, ' ~ ('moved aside' if reset == 'home' else 'kept') if home_exists | bool else 'no' }}"
+          - "Plugins to install: {{ wanted_plugins | join(' ') or 'none' }}"
+          - "Reset: {{ reset }}"
+          - "Unfinished packages: {{ audit.stdout_lines | default([]) | join(' / ') or 'none' }}"
+
+    - name: Preview ends here
+      ansible.builtin.meta: end_play
+      when: ansible_check_mode
+
+    # ------------------------------------------------------------------ packages
+    - name: Keep the current default Java
+      ansible.builtin.import_tasks: tasks/pin-java.yml
+
+    - name: Complete the interrupted install
+      when: finish_dpkg and audit.stdout | trim | length > 0
+      block:
+        - name: Existing service start policy
+          ansible.builtin.stat:
+            path: /usr/sbin/policy-rc.d
+          register: policy
+
+        - name: Do not start services while completing
+          ansible.builtin.copy:
+            dest: /usr/sbin/policy-rc.d
+            content: "#!/bin/sh\nexit 101\n"
+            mode: "0755"
+          when: not policy.stat.exists
+
+        - name: dpkg --configure -a
+          ansible.builtin.command: dpkg --force-confdef --force-confold --configure -a
+          environment:
+            DEBIAN_FRONTEND: noninteractive
+          changed_when: true
+      always:
+        - name: Allow service starts again
+          ansible.builtin.file:
+            path: /usr/sbin/policy-rc.d
+            state: absent
+          when: not policy.stat.exists
+
+    - name: Other apt entries for the Jenkins repository
+      ansible.builtin.find:
+        paths: /etc/apt/sources.list.d
+        patterns: ["*.list", "*.sources"]
+        excludes: jenkins.list
+        contains: '.*pkg\.jenkins\.io.*'
+      register: old_sources
+
+    - name: Remove them (they would clash with the new key)
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: absent
+      loop: "{{ old_sources.files }}"
+      loop_control: {label: "{{ item.path }}"}
+
+    - name: Keyring folder
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: "0755"
+
+    - name: Jenkins repository key
+      ansible.builtin.get_url:
+        url: https://pkg.jenkins.io/debian-stable/jenkins.io-2026.key
+        dest: /etc/apt/keyrings/jenkins-keyring.asc
+        mode: "0644"
+
+    - name: Jenkins LTS repository
+      ansible.builtin.copy:
+        dest: /etc/apt/sources.list.d/jenkins.list
+        content: "deb [signed-by=/etc/apt/keyrings/jenkins-keyring.asc] https://pkg.jenkins.io/debian-stable binary/\n"
+        mode: "0644"
+      register: jenkins_repo
+
+    - name: JDK 25
+      ansible.builtin.import_tasks: tasks/jdk25.yml
+
+    - name: git, Maven and fonts
+      ansible.builtin.apt:
+        name: [git, maven, fontconfig]
+        state: present
+        update_cache: "{{ jenkins_repo.changed }}"
+      environment:
+        NEEDRESTART_MODE: l
+
+    # ------------------------------------------------------------------ protect what exists
+    - name: Stop, back up, reset
+      when: changing | bool
+      block:
+        - name: Stop Jenkins
+          ansible.builtin.systemd:
+            name: jenkins
+            state: stopped
+          when: installed_version | length > 0
+
+        - name: Backup folder (holds secrets, root only)
+          ansible.builtin.file:
+            path: "{{ backup_dir }}"
+            state: directory
+            owner: root
+            group: root
+            mode: "0700"
+
+        - name: Archive JENKINS_HOME
+          ansible.builtin.shell: >-
+            umask 077; tar -czf {{ backup_dir }}/jenkins-home-{{ stamp }}.tar.gz
+            --exclude=./workspace --exclude=./caches --exclude=./war --exclude=./logs --exclude=./.cache
+            --exclude=./.m2 -C {{ build_home }} .
+          changed_when: true
+          when: home_exists | bool and reset != 'home'
+
+        - name: Move the plugins aside
+          ansible.builtin.command: mv {{ build_home }}/plugins {{ backup_dir }}/plugins-{{ stamp }}
+          args:
+            removes: "{{ build_home }}/plugins"
+          when: reset == 'plugins'
+
+        - name: Move JENKINS_HOME aside
+          ansible.builtin.command: mv {{ build_home }} {{ build_home }}.old-{{ stamp }}
+          args:
+            removes: "{{ build_home }}"
+          when: reset == 'home'
+
+    # ------------------------------------------------------------------ Jenkins
+    - name: Systemd drop-in folder
+      ansible.builtin.file:
+        path: /etc/systemd/system/jenkins.service.d
+        state: directory
+        mode: "0755"
+
+    # In place before the package, so Jenkins never starts on an older Java.
+    - name: Jenkins runs on Java 25
+      ansible.builtin.template:
+        src: templates/z-java25.conf.j2
+        dest: /etc/systemd/system/jenkins.service.d/z-java25.conf
+        mode: "0644"
+      register: dropin
+
+    - name: Jenkins {{ jenkins_version }}
+      ansible.builtin.apt:
+        name: "jenkins={{ jenkins_version }}"
+        state: present
+        policy_rc_d: 101          # not started until the plugins are in place
+      environment:
+        NEEDRESTART_MODE: l
+
+    - name: Home and plugins folders
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: "{{ build_user }}"
+        group: "{{ build_user }}"
+      loop:
+        - "{{ build_home }}"
+        - "{{ build_home }}/plugins"
+
+    - name: Plugins
+      when: wanted_plugins | length > 0
+      block:
+        - name: Plugin tool folder
+          ansible.builtin.file:
+            path: /opt/jenkins-plugin-manager
+            state: directory
+            mode: "0755"
+
+        - name: Plugin installation manager {{ plugin_manager_version }}
+          ansible.builtin.get_url:
+            url: "https://github.com/jenkinsci/plugin-installation-manager-tool/releases/download/{{ plugin_manager_version }}/jenkins-plugin-manager-{{ plugin_manager_version }}.jar"
+            dest: "{{ plugin_tool }}"
+            checksum: "sha256:{{ plugin_manager_sha256 }}"
+            mode: "0644"
+
+        - name: Install plugins with their dependencies
+          ansible.builtin.command:
+            argv: >-
+              {{ ['runuser', '-u', build_user, '--', 'env', 'HOME=' ~ build_home, jdk_home ~ '/bin/java',
+                  '-jar', plugin_tool, '--war', '/usr/share/java/jenkins.war',
+                  '--plugin-download-directory', build_home ~ '/plugins', '--plugins'] + wanted_plugins }}
+          args:
+            chdir: /tmp
+          register: plugins_run
+          until: plugins_run is succeeded
+          retries: 2
+          delay: 10
+          changed_when: true
+
+    # ------------------------------------------------------------------ tools the pipelines call
+    - name: Docker
+      when: with_docker
+      block:
+        - name: Is docker there
+          ansible.builtin.shell: command -v docker
+          register: docker_cmd
+          changed_when: false
+          failed_when: false
+
+        - name: docker.io from Ubuntu
+          ansible.builtin.apt:
+            name: docker.io
+            state: present
+          environment:
+            NEEDRESTART_MODE: l
+          when: docker_cmd.rc != 0
+
+        - name: Docker starts on boot
+          ansible.builtin.systemd:
+            name: docker
+            enabled: true
+            state: started
+
+        - name: jenkins may use Docker
+          ansible.builtin.user:
+            name: "{{ build_user }}"
+            groups: docker
+            append: true
+          register: docker_group
+
+    - name: kubectl {{ kubectl_version | default('') }}
+      ansible.builtin.get_url:
+        url: "https://dl.k8s.io/release/{{ kubectl_version }}/bin/linux/{{ jdk_arch }}/kubectl"
+        dest: /usr/local/bin/kubectl
+        checksum: "sha256:{{ kubectl_sha256[jdk_arch] }}"
+        mode: "0755"
+      when: with_kubectl
+
+    - name: Maven with JDK 25
+      ansible.builtin.import_tasks: tasks/maven-jdk25.yml
+
+    # ------------------------------------------------------------------ start
+    - name: Start Jenkins and wait for it
+      block:
+        - name: Clear a failed state
+          ansible.builtin.command: systemctl reset-failed jenkins
+          changed_when: false
+          failed_when: false
+
+        - name: Jenkins enabled and running
+          ansible.builtin.systemd:
+            name: jenkins
+            enabled: true
+            daemon_reload: true
+            state: >-
+              {{ 'restarted' if changing | bool or dropin.changed or (docker_group | default({})).changed | default(false)
+                 else 'started' }}
+
+        - name: Jenkins answers
+          ansible.builtin.uri:
+            url: "{{ health_url }}"
+            status_code: [200, 403]
+          register: health
+          until: health is succeeded
+          retries: "{{ (start_timeout | int / 5) | int }}"
+          delay: 5
+      rescue:
+        - name: Report
+          ansible.builtin.fail:
+            msg: >-
+              Jenkins did not start. See: sudo journalctl -u jenkins -n 200. Backups are in {{ backup_dir }}.
+              If a plugin is to blame, run again with jenkins_reset=plugins.
+
+    # ------------------------------------------------------------------ report
+    - name: Plugin errors since the start
+      ansible.builtin.shell: >-
+        journalctl --no-pager _SYSTEMD_INVOCATION_ID=$(systemctl show -p InvocationID --value jenkins)
+        | grep -iE 'failed (loading|to load) plugin|failed to load: ' | cut -c1-250 | sort -u | head -20; true
+      register: plugin_errors
+      changed_when: false
+
+    - name: First-time setup file
+      ansible.builtin.stat:
+        path: "{{ build_home }}/secrets/initialAdminPassword"
+      register: first_setup
+
+    - name: Summary
+      ansible.builtin.debug:
+        msg: >-
+          {{ ['Jenkins ' ~ jenkins_version ~ ' on Java 25: http://' ~ (ansible_host | default(inventory_hostname)) ~ ':8080',
+              'Linux service: jenkins.service, enabled at boot (sudo systemctl status jenkins)']
+             + (['First setup: sudo cat ' ~ build_home ~ '/secrets/initialAdminPassword on the server, then create your admin user.']
+                if first_setup.stat.exists else [])
+             + (['Backup: ' ~ backup_dir ~ '/jenkins-home-' ~ stamp ~ '.tar.gz']
+                if changing | bool and home_exists | bool and reset != 'home' else [])
+             + (['Previous home: ' ~ build_home ~ '.old-' ~ stamp] if reset == 'home' and home_exists | bool else [])
+             + (['PLUGIN ERRORS:'] + plugin_errors.stdout_lines if plugin_errors.stdout_lines else ['No plugin load errors.']) }}

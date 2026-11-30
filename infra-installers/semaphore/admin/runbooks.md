@@ -48,5 +48,5 @@ curl -s -o /dev/null -w '%{http_code}\n' -H 'Content-Type: application/json' \
 ### 4. Afterwards
 
 - Save the new password in the password manager under **Lab / Semaphore admin**.
-- Existing API tokens (for example, the one used by `playbooks-library/kubernetes/semaphore/bootstrap.py`)
+- Existing API tokens (for example, the one used by `playbooks-library/semaphore/bootstrap.py`)
   keep working. A password reset does not revoke them.

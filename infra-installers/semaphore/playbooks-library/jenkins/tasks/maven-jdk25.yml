@@ -1,0 +1,12 @@
+---
+# Needs: build_user, build_home, jdk_home.
+- name: Maven runs of {{ build_user }} use JDK 25
+  ansible.builtin.blockinfile:
+    path: "{{ build_home }}/.mavenrc"
+    create: true
+    owner: "{{ build_user }}"
+    group: "{{ build_user }}"
+    mode: "0644"
+    marker: "# {mark} ANSIBLE MANAGED: Java for Maven builds"
+    block: |
+      export JAVA_HOME={{ jdk_home }}

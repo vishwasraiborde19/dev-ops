@@ -68,42 +68,12 @@
               or run without jenkins_run_on_java25 (builds still get Java 25).
 
     # ------------------------------------------------------------------ JDK 25
-    # Installing a newer JDK moves `java` to it when the alternative is on automatic, and a Jenkins that does
-    # not support Java 25 then fails at its next start. So the current choice is pinned before anything is installed.
-    - name: Pin the current default java and javac
-      ansible.builtin.shell: |
-        set -e
-        for name in java javac; do
-          state=$(update-alternatives --query "$name" 2>/dev/null) || continue    # none installed yet
-          if echo "$state" | grep -qx 'Status: auto'; then
-            value=$(echo "$state" | sed -n 's/^Value: //p')
-            update-alternatives --set "$name" "$value" >/dev/null
-            echo "pinned $name to $value"
-          fi
-        done
-      register: pin
-      changed_when: "'pinned' in pin.stdout"
-
-    - name: Install OpenJDK 25
-      ansible.builtin.apt:
-        name: openjdk-25-jdk-headless
-        state: present
-        update_cache: true
-        cache_valid_time: 3600
-      environment:
-        NEEDRESTART_MODE: l      # list services that want a restart, do not restart them
+    - name: JDK 25
+      ansible.builtin.import_tasks: tasks/jdk25.yml
 
     # ------------------------------------------------------------------ builds
-    - name: Maven runs of {{ build_user }} use JDK 25
-      ansible.builtin.blockinfile:
-        path: "{{ build_home }}/.mavenrc"
-        create: true
-        owner: "{{ build_user }}"
-        group: "{{ build_user }}"
-        mode: "0644"
-        marker: "# {mark} ANSIBLE MANAGED: Java for Maven builds"
-        block: |
-          export JAVA_HOME={{ jdk_home }}
+    - name: Maven with JDK 25
+      ansible.builtin.import_tasks: tasks/maven-jdk25.yml
 
     - name: Verify
       when: not ansible_check_mode
@@ -140,13 +110,10 @@
             mode: "0755"
 
         - name: Drop-in selecting Java 25
-          ansible.builtin.copy:
+          ansible.builtin.template:
+            src: templates/z-java25.conf.j2
             dest: "{{ dropin }}"
             mode: "0644"
-            content: |
-              # Managed by Ansible (jenkins/java.yml). Delete this file to return to the previous Java.
-              [Service]
-              Environment="JENKINS_JAVA_CMD={{ jdk_home }}/bin/java"
           register: dropin_file
 
         - name: Restart Jenkins and wait for it

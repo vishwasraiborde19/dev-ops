@@ -18,8 +18,7 @@ kubernetes/
 ├── metallb.yml                    MetalLB + address pools + L2 advertisements
 ├── longhorn-prereqs.yml           iSCSI / NFS client / cryptsetup on the nodes, for Longhorn
 ├── ping.yml                       SSH / sudo / OS check of every node, changes nothing
-├── static-ip.yml                  pin each node's IP in netplan, one node at a time
-└── semaphore/bootstrap.py         creates/updates the Semaphore project, inventory and templates
+└── static-ip.yml                  pin each node's IP in netplan, one node at a time
 ```
 
 ## Catalogue
@@ -58,17 +57,8 @@ Every other playbook here runs on the server's Ansible as a normal Ansible templ
 
 ## Setting it up in Semaphore
 
-`semaphore/bootstrap.py` does steps 2-5 below through the Semaphore API: it creates (or updates, matched
-by name) a project for one inventory with its repository, inventory, variable groups, views and every
-template in the table. Re-run it after adding a template or inventory, or to switch the repository URL.
-
-```bash
-cd infra-installers/semaphore/playbooks-library
-SEMAPHORE_URL=http://192.168.1.42:3000 SEMAPHORE_TOKEN=<admin API token> \
-  python3 kubernetes/semaphore/bootstrap.py --inventory proxmox01                  # repository: GitHub, main
-#   --repo /opt/dev-ops     use a local copy on the Semaphore server instead (same layout)
-#   --project NAME          default: the inventory name
-```
+[`../semaphore/bootstrap.py`](../semaphore/bootstrap.py) does steps 2-5 below through the Semaphore API, in
+the library's one project, `dev-ops` ([how to run it](../README.md#setting-up-semaphore)).
 
 Step 1 (the SSH key) is done on the server. Paths below are relative to the repository root (`dev-ops`).
 
@@ -109,8 +99,8 @@ The server needs `git` and `python3-venv` (both installed by `semaphore-installe
 ## Adding a cluster
 
 Copy `inventories/proxmox01` to `inventories/<name>`, edit `hosts.yaml`, `kubespray.env`,
-`kubespray-vars.yml` and the vars, then run `semaphore/bootstrap.py --inventory <name>`: it creates a
-project `<name>` with the same templates. Every playbook works with it unchanged.
+`kubespray-vars.yml` and the vars, then run `../semaphore/bootstrap.py`: it adds an inventory `<name>` and the
+same Kubernetes templates, with `[<name>]` in their names. Every playbook works with it unchanged.
 
 ## Testing without Semaphore
 

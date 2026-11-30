@@ -252,7 +252,7 @@ which renders into `/etc/containerd/config.toml`:
   endpoint = ["http://192.168.1.173"]
 ```
 
-**Apply** (Semaphore, project *proxmox01*). The change must be pushed to the branch Semaphore checks out.
+**Apply** (Semaphore, project *dev-ops*). The change must be pushed to the branch Semaphore checks out.
 
 1. *Kubespray: deploy / converge* with CLI args `--tags=containerd --limit=kube-node-001` (one node
    first). It rewrites `config.toml` and restarts containerd; running pods keep running.

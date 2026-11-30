@@ -1,0 +1,18 @@
+---
+# Installing a newer JDK moves `java` to it when the alternative is on automatic, and a Jenkins that does
+# not support that Java then fails at its next start. So the current choice is pinned before anything is installed.
+- name: Pin the current default java and javac
+  ansible.builtin.shell: |
+    set -e
+    # once JDK 25 is installed there is nothing left to protect the choice from
+    if [ "$(dpkg-query -W -f='${db:Status-Status}' openjdk-25-jdk-headless 2>/dev/null)" = installed ]; then exit 0; fi
+    for name in java javac; do
+      state=$(update-alternatives --query "$name" 2>/dev/null) || continue    # none installed yet
+      if echo "$state" | grep -qx 'Status: auto'; then
+        value=$(echo "$state" | sed -n 's/^Value: //p')
+        update-alternatives --set "$name" "$value" >/dev/null
+        echo "pinned $name to $value"
+      fi
+    done
+  register: pin
+  changed_when: "'pinned' in pin.stdout"

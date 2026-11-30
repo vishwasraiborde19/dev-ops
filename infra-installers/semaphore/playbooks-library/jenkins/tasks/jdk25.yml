@@ -1,0 +1,13 @@
+---
+# OpenJDK 25 next to whatever Java the server already has; the default java and javac stay as they were.
+- name: Keep the current default Java
+  ansible.builtin.import_tasks: pin-java.yml
+
+- name: Install OpenJDK 25
+  ansible.builtin.apt:
+    name: openjdk-25-jdk-headless
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  environment:
+    NEEDRESTART_MODE: l      # list services that want a restart, do not restart them

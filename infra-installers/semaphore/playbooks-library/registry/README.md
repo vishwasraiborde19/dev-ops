@@ -29,6 +29,8 @@ Re-running is safe: with no changes it reports `ok` everywhere and Harbor keeps 
 
 ## Semaphore
 
+Project `dev-ops`, created by [`bootstrap.py`](../README.md#setting-up-semaphore):
+
 | Object | Value |
 |---|---|
 | Inventory `registry` | type *File*, repository `dev-ops`, path `infra-installers/semaphore/playbooks-library/registry/inventories/lab/hosts.yaml` |

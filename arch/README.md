@@ -25,7 +25,7 @@ flowchart LR
     subgraph AUTO["Automation"]
         sem["Semaphore<br/>Ansible, kubespray"]
         inst["Installer VM<br/>kubectl, helm, Maven/Jib"]
-        jen["Jenkins<br/>address unverified"]
+        jen["Jenkins<br/>192.168.1.64"]
     end
 
     harbor[("Harbor<br/>private registry, HTTP")]
@@ -124,12 +124,14 @@ All node and VM changes go through Semaphore playbooks from this repo
 ```mermaid
 flowchart TB
     repo["GitHub dev-ops<br/>infra-installers/semaphore/playbooks-library"]
-    subgraph SEM["Semaphore 192.168.1.42 (project 2)"]
+    subgraph SEM["Semaphore 192.168.1.42 (project dev-ops)"]
         t1["Kubespray: deploy / converge"]
         t2["Kubespray: add workers"]
-        t3["harbor (template 18)"]
+        t3["Registry: Harbor install / converge"]
+        t4["Jenkins: install / upgrade"]
         inv1["inventory proxmox01"]
         inv2["inventory registry"]
+        inv3["inventory jenkins"]
         kh["known_hosts<br/>fingerprints verified"]
     end
     cluster["control planes, workers, nas-server"]
@@ -138,6 +140,7 @@ flowchart TB
     repo --> t1 & t2 & t3
     t1 & t2 --> inv1 -- "SSH vishwas, ansible-core 2.14.11" --> cluster
     t3 --> inv2 -- "SSH vishwas" --> hv
+    repo --> t4 --> inv3 -- "SSH vishwas" --> jk["jenkins-server 192.168.1.64<br/>Jenkins LTS on Java 25, plugins, systemd"]
     kh -. "stale RSA keys for kube nodes (open item)" .- inv1
 ```
 
@@ -200,7 +203,7 @@ flowchart TB
 | GitHub `ai-labs` | github.com/vishwasraiborde19/ai-labs | source of truth; Semaphore and Jenkins pull from it | — |
 | Semaphore UI 2.19 | http://192.168.1.42:3000 | runs Ansible: kubespray, Harbor; PostgreSQL inside | [semaphore-installer](https://github.com/vishwasraiborde19/dev-ops/tree/main/infra-installers/semaphore/semaphore-installer), [admin runbook](https://github.com/vishwasraiborde19/dev-ops/blob/main/infra-installers/semaphore/admin/runbooks.md) |
 | Installer VM | 192.168.1.44 | kubectl/helm to the cluster, Jib builds (no Docker) | manual |
-| Jenkins | **unverified** (not in catalog) | builds infra-canary, pushes to Docker Hub | [Jenkinsfile](https://github.com/vishwasraiborde19/dev-ops/blob/main/infra-canary/Jenkinsfile) |
+| Jenkins | http://192.168.1.64:8080 | builds infra-canary, pushes to Docker Hub | [playbooks](https://github.com/vishwasraiborde19/dev-ops/tree/main/infra-installers/semaphore/playbooks-library/jenkins), [Jenkinsfile](https://github.com/vishwasraiborde19/dev-ops/blob/main/infra-canary/Jenkinsfile) |
 | Docker Hub | `vishwasraiborde19/infra-canary-img` | image the cluster runs for infra-canary today | Jenkins |
 | Harbor v2.15.5 + Trivy | http://192.168.1.173 (HTTP) | private registry; project `infracanary` | [registry playbook](https://github.com/vishwasraiborde19/dev-ops/tree/main/infra-installers/semaphore/playbooks-library/registry), [runbook](https://github.com/vishwasraiborde19/dev-ops/blob/main/infra-installers/harbour/runbook.md) |
 | Control plane | 192.168.1.20, .21, .51 | apiserver :6443, etcd; schedulable | [kubespray inventory](https://github.com/vishwasraiborde19/dev-ops/tree/main/infra-installers/semaphore/playbooks-library/kubernetes) |
@@ -245,6 +248,6 @@ MetalLB pool `192.168.1.230–250`: in use .230 .231 .232 .240; .241 reserved fo
 | App metrics scrape (`/actuator/prometheus`) | canary/platform metrics not in Prometheus | PodMonitor/ServiceMonitor for kube-prometheus-stack |
 | Stale SSH host keys for kube nodes (Semaphore, installer) | SSH to .104 refused | verify fingerprints out of band, then replace |
 | Rotate Harbor robot secrets shared in chat | exposure | Harbor → robot → *Refresh secret*; update `harbor-pull` Secrets |
-| Jenkins address not recorded | can't link or monitor it | add to the `command-center` seed catalog (dev-ops repo) and this table |
+| Jenkins not in the command-center catalog | no health check or link in the UI | add `192.168.1.64:8080` to the seed catalog (dev-ops repo) |
 | Keycloak SSO for Semaphore and Grafana | separate logins | planned |
 | Kubernetes 1.27 is past end of life | no security patches; upgrade gets harder | plan kubespray upgrade path (design doc) |

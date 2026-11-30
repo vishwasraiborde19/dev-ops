@@ -1,4 +1,46 @@
-# java.yml playbook settings (see the header of ../../../java.yml for all of them).
-jenkins_user: jenkins
+# Settings of install.yml and java.yml (see their headers for all of them).
+jenkins_user: jenkins                # java.yml
+
+# ---------------------------------------------------------------- install.yml
+jenkins_version: "2.580.3"           # LTS; raise it to upgrade
+# Plugins to have. Blue Ocean is left out on purpose (no longer developed); pipeline-graph-view shows the stages.
+jenkins_plugins:
+  # pipelines
+  - workflow-aggregator
+  - pipeline-graph-view
+  - pipeline-utility-steps
+  # source
+  - git
+  - github
+  - github-branch-source
+  # credentials and agents
+  - credentials-binding
+  - plain-credentials
+  - ssh-agent
+  - ssh-slaves
+  # build helpers
+  - ws-cleanup
+  - timestamper
+  - build-timeout
+  - junit
+  - docker-workflow
+  - kubernetes-cli
+  - ansible
+  # administration
+  - configuration-as-code
+  - matrix-auth
+  - antisamy-markup-formatter
+  - mailer
+  - email-ext
+
+# Same minor version as the lab cluster.
+kubectl_version: v1.27.16
+kubectl_sha256:
+  amd64: 97ea7cd771d0c6e3332614668a40d2c5996f0053ff11b44b198ea84dba0818cb
+  arm64: 2f50cb29d73f696ffb57437d3e2c95b22c54f019de1dba19e2b834e0b4501eb9
+plugin_manager_version: "2.17.0"
+plugin_manager_sha256: 791f4b82363b6ee5686c180cb203237b4452d25154102caa3c960d662714f497
+
+# ---------------------------------------------------------------- java.yml
 # true also moves the Jenkins service to Java 25 and restarts it (needs Jenkins LTS 2.541.1 or newer).
 jenkins_run_on_java25: false
