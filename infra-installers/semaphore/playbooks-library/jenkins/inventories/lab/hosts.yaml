@@ -4,4 +4,4 @@ all:
     jenkins:
       hosts:
         jenkins-server:
-          ansible_host: CHANGE_ME          # the server's LAN address
+          ansible_host: 192.168.1.64          # the server's LAN address
