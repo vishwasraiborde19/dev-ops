@@ -38,7 +38,7 @@ from pathlib import Path
 ROOT = "infra-installers/semaphore/playbooks-library"
 LIBRARY = Path(__file__).resolve().parent.parent
 PRIMARY_CLUSTER = "proxmox01"
-VIEWS = ["Jenkins", "Registry", "Kubespray", "Kubernetes", "Linux"]
+VIEWS = ["Jenkins", "Registry", "Kubespray", "Kubernetes", "Linux", "VM agents"]
 
 
 def clusters():
@@ -50,11 +50,13 @@ def catalog():
     inventories = {
         "jenkins": f"{ROOT}/jenkins/inventories/lab/hosts.yaml",
         "registry": f"{ROOT}/registry/inventories/lab/hosts.yaml",
+        "vm-agents": f"{ROOT}/vm-agents/inventories/lab/hosts.yaml",
     }
     environments = {"default": {"json": "{}", "env": "{}"}}
     jenkins = f"{ROOT}/jenkins"
     ping = f"{ROOT}/kubernetes/ping.yml"
     ks = f"{ROOT}/kubernetes/kubespray/kubespray.sh"
+    agents = f"{ROOT}/vm-agents"
     # name, app, playbook, arguments, view, variable group, inventory, description
     templates = [
         ("Jenkins: ping", "ansible", ping, [], "Jenkins", "default", "jenkins",
@@ -78,6 +80,14 @@ def catalog():
          "SSH, sudo, OS and uptime of the registry server. Changes nothing."),
         ("Registry: Harbor install / converge", "ansible", f"{ROOT}/registry/harbor.yml", [], "Registry",
          "default", "registry", "Docker Engine and Harbor on the registry VM. Idempotent."),
+        ("VM agents: ping", "ansible", ping, [], "VM agents", "default", "vm-agents",
+         "SSH, sudo, OS and uptime of every machine in the agent inventory. Changes nothing."),
+        ("VM agents: install control centre", "ansible", f"{agents}/admin.yml", [], "VM agents", "default",
+         "vm-agents", "Build and run mcp-vm-admin-agent on the vm_admin host. Run before the workers."),
+        ("VM agents: plan (changes nothing)", "ansible", f"{agents}/install.yml", ["--check", "--diff"],
+         "VM agents", "default", "vm-agents", "What install workers would do on each machine."),
+        ("VM agents: install workers", "ansible", f"{agents}/install.yml", [], "VM agents", "default", "vm-agents",
+         "mcp-vm-worker-agent without tokens, registering with the control centre. CLI args --limit=<hosts>."),
     ]
     for c in clusters():
         inventories[c] = f"{ROOT}/kubernetes/inventories/{c}/hosts.yaml"

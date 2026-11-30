@@ -1,0 +1,148 @@
+---
+# Install or upgrade mcp-vm-worker-agent (ai-labs) on every machine, as the systemd service
+# mcp-vm-worker-agent. In network mode it has no tokens: only vm_agent_admin_allow may call it, and it
+# registers itself with the control centre.
+#
+#   --check        shows what would change on each host and changes nothing there
+#   second run     changes nothing (same source commit and settings, service running)
+#
+# Vars: see inventories/lab/group_vars/all/vm-agents.yml
+#   target                  host pattern, default agents
+- name: Fetch the agent source
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Work directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: vm-agents-
+      register: work
+      check_mode: false
+
+    - name: Clone the repository
+      ansible.builtin.git:
+        repo: "{{ vm_agents_repo }}"
+        version: "{{ vm_agents_version }}"
+        dest: "{{ work.path }}/src"
+        depth: 1
+      register: clone
+      check_mode: false
+
+    - name: Pack the worker agent
+      ansible.builtin.command:
+        argv: [tar, -C, "{{ work.path }}/src/mcp-agents/mcp-vm-worker-agent", -czf, "{{ work.path }}/worker.tar.gz",
+               agent, install.sh, uninstall.sh, VERSION, README.md]
+      changed_when: false
+      check_mode: false
+
+    - name: Remember the bundle
+      ansible.builtin.set_fact:
+        vm_agent_work: "{{ work.path }}"
+        vm_agent_commit: "{{ clone.after }}"
+
+- name: Worker agent
+  hosts: "{{ target | default('agents') }}"
+  gather_facts: false
+  serial: 4
+  vars:
+    network_args:
+      - --admin-allow
+      - "{{ vm_agent_admin_allow | join(',') }}"
+      - --admin-url
+      - "http://{{ vm_admin_address }}:{{ vm_admin_port }}"
+      - --register-interval
+      - "{{ vm_agent_register_interval | string }}"
+    install_args: >-
+      {{ ['--auth', vm_agent_auth, '--name', inventory_hostname, '--port', vm_agent_port | string]
+         + (network_args if vm_agent_auth == 'network' else ['--no-bootstrap-token']) }}
+    wanted: "{{ hostvars['localhost'].vm_agent_commit }} {{ install_args | join(' ') }}"
+    src_dir: .cache/mcp-vm-worker-agent-src
+  tasks:
+    - name: Check settings
+      ansible.builtin.assert:
+        that:
+          - vm_agent_auth in ['network', 'token']
+          - vm_agent_auth != 'network' or vm_agent_admin_allow | length > 0
+
+    - name: Passwordless sudo and Python 3.10+
+      ansible.builtin.shell: |
+        sudo -n true || { echo "$(id -un) needs passwordless sudo on this host"; exit 1; }
+        python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else "Python 3.10+ needed")'
+      changed_when: false
+      check_mode: false   # read-only
+
+    - name: What is installed
+      ansible.builtin.shell: |
+        cat "$HOME/mcp-vm-worker-agent/.deployed" 2>/dev/null || echo none
+        systemctl is-active mcp-vm-worker-agent || true
+      register: installed
+      changed_when: false
+      check_mode: false   # read-only
+
+    - name: Decide
+      ansible.builtin.set_fact:
+        needed: "{{ installed.stdout_lines[0] != wanted or installed.stdout_lines[-1] != 'active' }}"
+
+    - name: Plan
+      ansible.builtin.debug:
+        msg: >-
+          {{ 'up to date' if not needed else ('would install' if ansible_check_mode else 'installing') }}:
+          {{ wanted }}
+
+    - name: Install
+      when: needed and not ansible_check_mode
+      block:
+        - name: Empty source folder
+          ansible.builtin.file:
+            path: "{{ src_dir }}"
+            state: "{{ item }}"
+            mode: "0700"
+          loop: [absent, directory]
+
+        - name: Copy the agent
+          ansible.builtin.unarchive:
+            src: "{{ hostvars['localhost'].vm_agent_work }}/worker.tar.gz"
+            dest: "{{ src_dir }}"
+
+        - name: Run its installer
+          ansible.builtin.command:
+            argv: "{{ ['bash', 'install.sh'] + install_args }}"
+            chdir: "{{ src_dir }}"
+          changed_when: true
+          # in token mode a first install prints a generated UI password
+          no_log: "{{ vm_agent_auth == 'token' }}"
+
+        - name: Remember what was installed
+          ansible.builtin.copy:
+            dest: mcp-vm-worker-agent/.deployed
+            content: "{{ wanted }}\n"
+            mode: "0600"
+
+    - name: Wait for it to register with the control centre
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ vm_agent_port }}/api/admin"
+        return_content: true
+      register: registration
+      until: registration.json is defined and registration.json.last.ok
+      retries: 5
+      delay: 3
+      failed_when: false   # the control centre may not be installed yet; the agent keeps trying
+      when: vm_agent_auth == 'network' and not ansible_check_mode
+
+    - name: Registration
+      ansible.builtin.debug:
+        msg: "{{ registration.json.last.message | default(registration.msg | default('no answer')) }}"
+      when: registration is not skipped
+
+- name: Clean up
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Remove the work directory
+      ansible.builtin.file:
+        path: "{{ vm_agent_work }}"
+        state: absent
+      changed_when: false
+      check_mode: false

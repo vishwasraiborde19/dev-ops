@@ -1,0 +1,17 @@
+# Source of both agents. The playbooks install what is on this branch of GitHub.
+vm_agents_repo: https://github.com/vishwasraiborde19/ai-labs.git
+vm_agents_version: main
+
+# network: no tokens; only vm_agent_admin_allow may call a worker (dev-ops ADR 0009). token: as before.
+vm_agent_auth: network
+vm_agent_port: 8765
+vm_agent_register_interval: 60
+
+vm_admin_port: 8767
+vm_admin_address: "{{ hostvars[groups['vm_admin'][0]].ansible_host }}"
+# Who may call the workers. Whoever is listed here has a shell on every machine.
+vm_agent_admin_allow:
+  - "{{ vm_admin_address }}"
+# Where the control centre accepts registrations from.
+vm_admin_register_allow:
+  - 192.168.1.0/24

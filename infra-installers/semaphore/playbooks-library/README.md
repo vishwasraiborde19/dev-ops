@@ -7,6 +7,7 @@ Reusable playbooks and scripts for [Semaphore UI](../semaphore-installer/), one 
 | [kubernetes/](kubernetes/) | kubespray runner (deploy, scale, upgrade, reset) with a pinned version and its own Ansible, MetalLB, node static IPs, node checks, and the `proxmox01` inventory. |
 | [registry/](registry/) | Harbor container registry on its own VM (Docker Engine, pinned online installer, plain HTTP, health and hostname checks), with its `lab` inventory. |
 | [jenkins/](jenkins/) | Jenkins LTS on Java 25 with a standard set of plugins and build tools (install, upgrade, repair), with its `lab` inventory. |
+| [vm-agents/](vm-agents/) | The MCP control centre and a self-registering worker agent on every lab machine, with its `lab` inventory. |
 | [semaphore/](semaphore/bootstrap.py) | `bootstrap.py`: creates or updates the Semaphore project `dev-ops` with every inventory and template of this library. |
 
 ## Setting up Semaphore

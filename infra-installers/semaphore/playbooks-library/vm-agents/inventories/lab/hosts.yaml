@@ -1,0 +1,30 @@
+# Every lab machine that runs a worker agent. Semaphore inventory "vm-agents" (file) points here.
+# The host name is the name shown in the control centre. Reserve these addresses in DHCP.
+all:
+  children:
+    vm_admin:                      # the one machine that runs the control centre
+      hosts:
+        semaphore:
+    agents:
+      children:
+        service_vms:
+          hosts:
+            semaphore:     {ansible_host: 192.168.1.42}
+            observability: {ansible_host: 192.168.1.137}
+            keycloak:      {ansible_host: 192.168.1.143}
+            harbor:        {ansible_host: 192.168.1.173}
+            splunk:        {ansible_host: 192.168.1.31}
+            jenkins:       {ansible_host: 192.168.1.200}
+            kafka:         {ansible_host: 192.168.1.68}
+            mysql:         {ansible_host: 192.168.1.175}
+            installer:     {ansible_host: 192.168.1.44}
+            ai-hub:        {ansible_host: 192.168.1.122}
+        kubernetes:                # includes the storage node
+          hosts:
+            control-panel-001: {ansible_host: 192.168.1.20}
+            control-panel-002: {ansible_host: 192.168.1.21}
+            control-panel-003: {ansible_host: 192.168.1.51}
+            kube-node-001:     {ansible_host: 192.168.1.104}
+            kube-node-002:     {ansible_host: 192.168.1.198}
+            kube-node-003:     {ansible_host: 192.168.1.142}
+            nas-server:        {ansible_host: 192.168.1.13}

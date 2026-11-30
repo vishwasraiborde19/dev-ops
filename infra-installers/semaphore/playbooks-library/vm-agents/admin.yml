@@ -1,0 +1,100 @@
+---
+# Install or upgrade the control centre (mcp-vm-admin-agent, ai-labs) on the vm_admin host, as the systemd
+# service mcp-vm-admin-agent. It is built there from source (JDK 25 and Maven from apt) and accepts agent
+# registrations from vm_admin_register_allow. Its UI answers only the host itself: use an SSH tunnel.
+#
+#   --check        shows whether it would build and changes nothing
+#   second run     changes nothing (same source commit and settings, service running)
+#
+# Vars: see inventories/lab/group_vars/all/vm-agents.yml
+#   target                  host pattern, default vm_admin
+- name: Control centre
+  hosts: "{{ target | default('vm_admin') }}"
+  gather_facts: true
+  gather_subset: [min]
+  vars:
+    java_home: "/usr/lib/jvm/java-25-openjdk-{{ {'x86_64': 'amd64', 'aarch64': 'arm64'}[ansible_facts.architecture] }}"
+    src_dir: .cache/ai-labs
+    register_allow: "{{ vm_admin_register_allow | join(',') }}"
+  tasks:
+    - name: Check host and settings
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.pkg_mgr == 'apt'
+          - vm_admin_register_allow | length > 0
+
+    - name: Passwordless sudo
+      ansible.builtin.command: sudo -n true
+      changed_when: false
+      check_mode: false   # read-only
+
+    - name: Newest source commit
+      ansible.builtin.command:
+        argv: [git, ls-remote, "{{ vm_agents_repo }}", "{{ vm_agents_version }}"]
+      delegate_to: localhost
+      register: head
+      changed_when: false
+      failed_when: head.rc != 0 or head.stdout == ''
+      check_mode: false   # read-only
+
+    - name: What is installed
+      ansible.builtin.shell: |
+        cat "$HOME/mcp-vm-admin-agent/.deployed" 2>/dev/null || echo none
+        systemctl is-active mcp-vm-admin-agent || true
+      register: installed
+      changed_when: false
+      check_mode: false   # read-only
+
+    - name: Decide
+      ansible.builtin.set_fact:
+        wanted: "{{ head.stdout.split() | first }} {{ register_allow }} {{ vm_admin_port }}"
+
+    - name: Plan
+      ansible.builtin.debug:
+        msg: >-
+          {{ 'up to date' if installed.stdout_lines[0] == wanted and installed.stdout_lines[-1] == 'active'
+             else ('would build and install' if ansible_check_mode else 'building and installing') }}: {{ wanted }}
+
+    - name: Build and install
+      when: >-
+        not ansible_check_mode and
+        (installed.stdout_lines[0] != wanted or installed.stdout_lines[-1] != 'active')
+      block:
+        - name: Build tools
+          ansible.builtin.apt:
+            name: [openjdk-25-jdk-headless, maven, git, curl]
+            state: present
+            update_cache: true
+            cache_valid_time: 3600
+          become: true
+          environment:
+            NEEDRESTART_MODE: l      # list services that want a restart, do not restart them
+
+        - name: Source
+          ansible.builtin.git:
+            repo: "{{ vm_agents_repo }}"
+            version: "{{ vm_agents_version }}"
+            dest: "{{ src_dir }}"
+            depth: 1
+            force: true
+
+        - name: Build and run the installer (a few minutes the first time)
+          ansible.builtin.command:
+            argv: [bash, install.sh, --build, --java, "{{ java_home }}/bin/java",
+                   --port, "{{ vm_admin_port | string }}", --register-allow, "{{ register_allow }}"]
+            chdir: "{{ src_dir }}/mcp-agents/mcp-vm-admin-agent"
+          changed_when: true
+          async: 1800
+          poll: 15
+
+        - name: Remember what was installed
+          ansible.builtin.copy:
+            dest: mcp-vm-admin-agent/.deployed
+            content: "{{ wanted }}\n"
+            mode: "0600"
+
+    - name: How to open it
+      ansible.builtin.debug:
+        msg: >-
+          ssh -L {{ vm_admin_port }}:127.0.0.1:{{ vm_admin_port }} {{ ansible_user }}@{{ vm_admin_address }}
+          then http://127.0.0.1:{{ vm_admin_port }}/ui
