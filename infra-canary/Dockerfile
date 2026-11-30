@@ -3,7 +3,7 @@
 #   docker build -t 192.168.1.173/infracanary/infra-canary:0.2.0 .
 #   docker push  192.168.1.173/infracanary/infra-canary:0.2.0      (registry setup: infra-installers/harbour/runbook.md)
 # Another version: docker build --build-arg JAR_FILE=target/infra-canary-<version>.jar ...
-FROM eclipse-temurin:17-jre
+FROM eclipse-temurin:25-jre
 
 ARG JAR_FILE=target/infra-canary-0.2.0.jar
 

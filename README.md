@@ -6,7 +6,7 @@ The lab itself (Kubernetes, Harbor, Proxmox, installers, architecture records) i
 
 | Folder | What it is |
 |---|---|
-| `command-center/` | Catalog of lab services with live health, access instructions and a kinds registry (Spring Boot, Java 21). |
+| `command-center/` | Catalog of lab services with live health, access instructions and a kinds registry (Spring Boot, Java 25). |
 | `infra-canary/` | A small app that exercises delivery and storage (image pull, Longhorn volume) with an off-by-default chaos console. |
 | `infra-installers/` | One-script installers for the lab (Semaphore, Keycloak, Grafana/Prometheus, Elastic/Kibana, NFS, Longhorn, cluster monitoring), the Semaphore playbooks library (kubespray, MetalLB, Harbor) and the Harbor runbook. |
 | `commands/` | Cheat sheets: handy `kubectl`/`helm` and Linux commands, with the lab's Harbor, MetalLB, Longhorn, NFS and Proxmox specifics. |

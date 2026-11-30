@@ -40,7 +40,7 @@ such as `{{ui}}`, `{{mcp}}` and `{{host}}` are replaced with each system's own l
 
 ## Build and run
 
-Java 21.
+Java 25.
 
 ```bash
 mvn package

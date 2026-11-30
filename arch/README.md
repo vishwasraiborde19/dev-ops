@@ -231,13 +231,14 @@ MetalLB pool `192.168.1.230–250`: in use .230 .231 .232 .240; .241 reserved fo
 | [0004](adr/0004-forward-cluster-metrics-to-a-central-prometheus.md) | Forward cluster metrics to a central Prometheus |
 | [0005](adr/0005-apps-write-log-files-to-per-app-longhorn-volumes.md) | Apps write log files to per-app Longhorn volumes |
 | [0006](adr/0006-build-fault-injection-into-infra-canary-off-by-default.md) | Build fault injection into infra-canary, off by default |
+| [0007](adr/0007-run-all-java-projects-on-java-25-and-spring-boot-4.md) | Run all Java projects on Java 25 and Spring Boot 4 |
 
 ## Open items
 
 | Item | Effect until done | How |
 |---|---|---|
 | containerd HTTP mirror for Harbor on all nodes | cluster can't pull from Harbor (`:443 connection refused`) | [design](designs/2026-11-cluster-pulls-from-harbor.md); Semaphore *Kubespray: deploy / converge* `--tags=containerd` |
-| Choose the canonical image path (Harbor vs Jenkins → Docker Hub) | two registries, two build paths, the deployment manifest follows whichever was applied last | decide, record as ADR 0007, align `infra-canary/k8s/30-deployment.yaml` and the Jenkinsfile |
+| Choose the canonical image path (Harbor vs Jenkins → Docker Hub) | two registries, two build paths, the deployment manifest follows whichever was applied last | decide, record as ADR 0008, align `infra-canary/k8s/30-deployment.yaml` and the Jenkinsfile |
 | No Longhorn backup target; 1 replica per volume | losing nas-server's disk loses every volume | set a backup target off the NAS (see [ADR 0002](adr/0002-keep-longhorn-data-on-a-storage-only-nas-node.md)) |
 | Deploy infra-canary 0.2.0 + console Service (.241) | chaos console not reachable | build/push image, `kubectl apply -f infra-canary/k8s/` (from the dev-ops repo) |
 | Longhorn `networkPolicies.metricsScrapeSources` | no Longhorn metrics in Grafana | `install-longhorn.sh` (helm upgrade) on the installer VM |

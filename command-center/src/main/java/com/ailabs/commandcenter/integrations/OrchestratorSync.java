@@ -1,5 +1,6 @@
 package com.ailabs.commandcenter.integrations;
 
+import tools.jackson.core.JacksonException;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -26,8 +27,9 @@ import com.ailabs.commandcenter.catalog.Model.Dependency;
 import com.ailabs.commandcenter.catalog.Model.Link;
 import com.ailabs.commandcenter.catalog.Model.SystemEntry;
 import com.ailabs.commandcenter.config.CcProperties;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Imports the MCP orchestrator's agent registry into the catalog, so every agent shows up in the
@@ -43,7 +45,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 public class OrchestratorSync {
 
     private static final Logger log = LoggerFactory.getLogger(OrchestratorSync.class);
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final ObjectMapper JSON = JsonMapper.builderWithJackson2Defaults().build();
     public static final String SOURCE = "orchestrator";
     public static final String ORCHESTRATOR_ID = "orchestrator";
 
@@ -92,7 +94,7 @@ public class OrchestratorSync {
                 throw new IllegalStateException(last.message());
             }
             agents = JSON.readTree(r.body());
-        } catch (IOException e) {
+        } catch (IOException | JacksonException e) {
             last = new Status("error", "Orchestrator not reachable at " + cfg.url() + ": "
                     + (e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName()), null, Instant.now());
             throw new IllegalStateException(last.message(), e);
@@ -160,26 +162,26 @@ public class OrchestratorSync {
 
     static SystemEntry toEntry(JsonNode view) {
         JsonNode a = view.path("agent");
-        String id = a.path("id").asText(null);
+        String id = a.path("id").asString(null);
         if (id == null || id.isBlank()) {
             return null;
         }
         String cid = CatalogStore.slug("agent-" + id);
-        String name = a.path("name").asText(id);
-        String role = a.path("role").asText(null);
-        String bio = a.path("bio").asText(null);
+        String name = a.path("name").asString(id);
+        String role = a.path("role").asString(null);
+        String bio = a.path("bio").asString(null);
         String desc = role != null && bio != null ? role + ". " + bio : role != null ? role : bio;
         List<String> tags = new ArrayList<>();
-        a.path("tags").forEach(t -> tags.add(t.asText()));
+        a.path("tags").forEach(t -> tags.add(t.asString("")));
         tags.add("agent");
         List<Link> links = new ArrayList<>();
-        String transport = a.path("transport").asText("http");
-        String url = a.path("url").asText(null);
+        String transport = a.path("transport").asString("http");
+        String url = a.path("url").asString(null);
         if (url != null && !url.isBlank() && (url.startsWith("http://") || url.startsWith("https://"))) {
             links.add(new Link("MCP endpoint", url, "mcp"));
         }
         Access access = new Access("token", null,
-                a.path("tokenRef").asText(null) != null ? "orchestrator token ref: " + a.path("tokenRef").asText() : null,
+                a.path("tokenRef").asString(null) != null ? "orchestrator token ref: " + a.path("tokenRef").asString("") : null,
                 "stdio".equals(transport) ? "Started by the orchestrator over stdio; no network endpoint."
                         : "Bearer token on every MCP request. Add it to Claude Code with `claude mcp add --transport http`.");
         return new SystemEntry(cid, name, "mcp-agent", "agents", "lab", desc, null, tags, links, null, null,

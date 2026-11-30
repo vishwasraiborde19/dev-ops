@@ -12,5 +12,6 @@ rewriting an accepted decision.
 | [0004](0004-forward-cluster-metrics-to-a-central-prometheus.md) | Forward cluster metrics to a central Prometheus | Accepted | 2026-11-13 |
 | [0005](0005-apps-write-log-files-to-per-app-longhorn-volumes.md) | Apps write log files to per-app Longhorn volumes | Accepted | 2026-11-13 |
 | [0006](0006-build-fault-injection-into-infra-canary-off-by-default.md) | Build fault injection into infra-canary, off by default | Accepted | 2026-11-14 |
+| [0007](0007-run-all-java-projects-on-java-25-and-spring-boot-4.md) | Run all Java projects on Java 25 and Spring Boot 4 | Accepted | 2026-11-30 |
 
-Pending: 0007 — canonical image path (Harbor vs Jenkins → Docker Hub), see open items in [arch/README.md](../README.md#open-items).
+Pending: 0008 — canonical image path (Harbor vs Jenkins → Docker Hub), see open items in [arch/README.md](../README.md#open-items).

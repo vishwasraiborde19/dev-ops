@@ -10,11 +10,12 @@ import org.junit.jupiter.api.Test;
 
 import com.ailabs.commandcenter.catalog.Model.Access;
 import com.ailabs.commandcenter.catalog.Model.SystemEntry;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.ObjectMapper;
 
 class OrchestratorSyncTest {
 
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final ObjectMapper JSON = JsonMapper.builderWithJackson2Defaults().build();
 
     private static SystemEntry orchestrator() {
         return new SystemEntry("orchestrator", "Orchestrator", "orchestrator", null, null, null, null, null, null,
