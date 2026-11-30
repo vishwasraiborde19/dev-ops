@@ -1,4 +1,4 @@
-# Longhorn values for the lab: all volume data on the storage node (nas-server, 192.168.1.13), managed
+# Longhorn values for the lab: all volume data on the storage node (nas-server, 192.168.1.62), managed
 # from the Longhorn UI. install-longhorn.sh sets the UI address; nothing here is secret.
 #
 #   pod on any worker ── Longhorn engine (same node) ──network──▶ replica on nas-server:/var/lib/longhorn

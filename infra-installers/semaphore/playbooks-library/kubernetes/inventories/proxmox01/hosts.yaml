@@ -11,9 +11,9 @@ all:
     # Storage-only node: holds Longhorn's data on its own disk (/var/lib/longhorn). The taint keeps
     # workloads off it; Longhorn tolerates it (infra-installers/kube/longhorn). Added with kubespray scale.
     nas-server:
-      ansible_host: 192.168.1.13
-      ip: 192.168.1.13
-      access_ip: 192.168.1.13
+      ansible_host: 192.168.1.62
+      ip: 192.168.1.62
+      access_ip: 192.168.1.62
       node_labels:
         node.longhorn.io/create-default-disk: "true"
         node-role.kubernetes.io/storage: ""

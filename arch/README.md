@@ -25,7 +25,7 @@ flowchart LR
     subgraph AUTO["Automation"]
         sem["Semaphore<br/>Ansible, kubespray"]
         inst["Installer VM<br/>kubectl, helm, Maven/Jib"]
-        jen["Jenkins<br/>192.168.1.64"]
+        jen["Jenkins<br/>192.168.1.200"]
     end
 
     harbor[("Harbor<br/>private registry, HTTP")]
@@ -140,7 +140,7 @@ flowchart TB
     repo --> t1 & t2 & t3
     t1 & t2 --> inv1 -- "SSH vishwas, ansible-core 2.14.11" --> cluster
     t3 --> inv2 -- "SSH vishwas" --> hv
-    repo --> t4 --> inv3 -- "SSH vishwas" --> jk["jenkins-server 192.168.1.64<br/>Jenkins LTS on Java 25, plugins, systemd"]
+    repo --> t4 --> inv3 -- "SSH vishwas" --> jk["jenkins-server 192.168.1.200<br/>Jenkins LTS on Java 25, plugins, systemd"]
     kh -. "stale RSA keys for kube nodes (open item)" .- inv1
 ```
 
@@ -183,7 +183,7 @@ flowchart TB
         subgraph CLUSTER["Kubernetes proxmox01  v1.27.5, containerd 1.7.5, Calico, MetalLB .230-.250"]
             cp["control-panel-001/002/003<br/>.20 .21 .51<br/>control plane + etcd, also run pods"]
             wk["kube-node-001/002/003<br/>.104 .198 .142"]
-            nas["nas-server .13<br/>storage-only (taint), Longhorn disk 196 GiB<br/>+ NFS server outside k8s"]
+            nas["nas-server .62<br/>storage-only (taint), Longhorn disk<br/>rebuilt 2026-11-30, not yet rejoined"]
         end
         sem["semaphore .42"]
         inst["installer .44"]
@@ -192,8 +192,8 @@ flowchart TB
         kc["keycloak .143"]
         ai["ai-hub .122"]
     end
-    mcp{{"mcp-vm-worker-agent :8765<br/>on .42 .44 .13 .137 .122 .143"}}
-    mcp -.- sem & inst & nas & obs & kc & ai
+    mcp{{"mcp-vm-worker-agent :8765<br/>on .42 .44 .137 .122 .143"}}
+    mcp -.- sem & inst & obs & kc & ai
 ```
 
 ## Systems
@@ -203,12 +203,12 @@ flowchart TB
 | GitHub `ai-labs` | github.com/vishwasraiborde19/ai-labs | source of truth; Semaphore and Jenkins pull from it | — |
 | Semaphore UI 2.19 | http://192.168.1.42:3000 | runs Ansible: kubespray, Harbor; PostgreSQL inside | [semaphore-installer](https://github.com/vishwasraiborde19/dev-ops/tree/main/infra-installers/semaphore/semaphore-installer), [admin runbook](https://github.com/vishwasraiborde19/dev-ops/blob/main/infra-installers/semaphore/admin/runbooks.md) |
 | Installer VM | 192.168.1.44 | kubectl/helm to the cluster, Jib builds (no Docker) | manual |
-| Jenkins | http://192.168.1.64:8080 | builds infra-canary, pushes to Docker Hub | [playbooks](https://github.com/vishwasraiborde19/dev-ops/tree/main/infra-installers/semaphore/playbooks-library/jenkins), [Jenkinsfile](https://github.com/vishwasraiborde19/dev-ops/blob/main/infra-canary/Jenkinsfile) |
+| Jenkins | http://192.168.1.200:8080 | builds infra-canary, pushes to Docker Hub | [playbooks](https://github.com/vishwasraiborde19/dev-ops/tree/main/infra-installers/semaphore/playbooks-library/jenkins), [Jenkinsfile](https://github.com/vishwasraiborde19/dev-ops/blob/main/infra-canary/Jenkinsfile) |
 | Docker Hub | `vishwasraiborde19/infra-canary-img` | image the cluster runs for infra-canary today | Jenkins |
 | Harbor v2.15.5 + Trivy | http://192.168.1.173 (HTTP) | private registry; project `infracanary` | [registry playbook](https://github.com/vishwasraiborde19/dev-ops/tree/main/infra-installers/semaphore/playbooks-library/registry), [runbook](https://github.com/vishwasraiborde19/dev-ops/blob/main/infra-installers/harbour/runbook.md) |
 | Control plane | 192.168.1.20, .21, .51 | apiserver :6443, etcd; schedulable | [kubespray inventory](https://github.com/vishwasraiborde19/dev-ops/tree/main/infra-installers/semaphore/playbooks-library/kubernetes) |
 | Workers | 192.168.1.104, .198, .142 | workloads | kubespray |
-| nas-server | 192.168.1.13 | Longhorn storage-only node + NFS server | [nfs-installer](https://github.com/vishwasraiborde19/dev-ops/tree/main/infra-installers/nfs/nfs-installer), [longhorn](https://github.com/vishwasraiborde19/dev-ops/tree/main/infra-installers/kube/longhorn) |
+| nas-server | 192.168.1.62 | Longhorn storage-only node (rebuilt 2026-11-30, not yet rejoined) | [nfs-installer](https://github.com/vishwasraiborde19/dev-ops/tree/main/infra-installers/nfs/nfs-installer), [longhorn](https://github.com/vishwasraiborde19/dev-ops/tree/main/infra-installers/kube/longhorn) |
 | Longhorn 1.12.2 UI | http://192.168.1.240 | volumes, replicas, snapshots | [longhorn](https://github.com/vishwasraiborde19/dev-ops/tree/main/infra-installers/kube/longhorn) |
 | cluster-monitoring | namespace `monitoring` | kube-prometheus-stack 93.3.0 → central Prometheus | [cluster-monitoring](https://github.com/vishwasraiborde19/dev-ops/tree/main/infra-installers/kube/cluster-monitoring) |
 | platform-config-server | LB 192.168.1.231:9001 | Spring Cloud Config (ns `platform`) | platform-cloud2 repo |
@@ -218,7 +218,7 @@ flowchart TB
 | Observability | 192.168.1.137 | Prometheus :9090, Grafana :3000, OTel :4318 | [grafana-installer](https://github.com/vishwasraiborde19/dev-ops/tree/main/infra-installers/observability-monitoring/grafana-installer) |
 | Keycloak | https://192.168.1.143:8443 | SSO realm `lab` | [keycloak-installer](https://github.com/vishwasraiborde19/dev-ops/tree/main/infra-installers/keycloak/keycloak-installer) |
 | ai-hub | 192.168.1.122 | AI tooling VM | mcp-vm-worker-agent |
-| MCP worker agents | `http://<vm>:8765/mcp` on .42 .44 .13 .137 .122 .143 | Claude Code runs commands/files/jobs on VMs | [mcp-vm-worker-agent](https://github.com/vishwasraiborde19/ai-labs/tree/main/mcp-agents/mcp-vm-worker-agent) |
+| MCP worker agents | `http://<vm>:8765/mcp` on .42 .44 .137 .122 .143 | Claude Code runs commands/files/jobs on VMs | [mcp-vm-worker-agent](https://github.com/vishwasraiborde19/ai-labs/tree/main/mcp-agents/mcp-vm-worker-agent) |
 | Proxmox VE | https://192.168.1.30:8006, https://192.168.1.40:8006 | hypervisors for every VM | manual |
 | Old Harbor | 192.168.1.34 | **Retired** 2026-11-14 (VM broke); replaced by .173 | — |
 
@@ -243,6 +243,7 @@ MetalLB pool `192.168.1.230–250`: in use .230 .231 .232 .240; .241 reserved fo
 |---|---|---|
 | containerd HTTP mirror for Harbor on all nodes | cluster can't pull from Harbor (`:443 connection refused`) | [design](designs/2026-11-cluster-pulls-from-harbor.md); Semaphore *Kubespray: deploy / converge* `--tags=containerd` |
 | Choose the canonical image path (Harbor vs Jenkins → Docker Hub) | two registries, two build paths, the deployment manifest follows whichever was applied last | decide, record as ADR 0008, align `infra-canary/k8s/30-deployment.yaml` and the Jenkinsfile |
+| Rejoin the rebuilt nas-server | no storage: the old VM was deleted on 2026-11-30 and no volume backup was configured | [longhorn setup](https://github.com/vishwasraiborde19/dev-ops/tree/main/infra-installers/kube/longhorn), then redeploy the apps that had volumes |
 | No Longhorn backup target; 1 replica per volume | losing nas-server's disk loses every volume | set a backup target off the NAS (see [ADR 0002](adr/0002-keep-longhorn-data-on-a-storage-only-nas-node.md)) |
 | Deploy infra-canary 0.2.0 + console Service (.241) | chaos console not reachable | build/push image, `kubectl apply -f infra-canary/k8s/` (from the dev-ops repo) |
 | Longhorn `networkPolicies.metricsScrapeSources` | no Longhorn metrics in Grafana | `install-longhorn.sh` (helm upgrade) on the installer VM |
@@ -250,6 +251,6 @@ MetalLB pool `192.168.1.230–250`: in use .230 .231 .232 .240; .241 reserved fo
 | Stale SSH host keys for kube nodes (Semaphore, installer) | SSH to .104 refused | verify fingerprints out of band, then replace |
 | Deploy self-registering VM agents | fleet is added by hand; workers use tokens | [design](designs/2026-11-vm-agent-self-registration.md), Semaphore view *VM agents* |
 | Rotate Harbor robot secrets shared in chat | exposure | Harbor → robot → *Refresh secret*; update `harbor-pull` Secrets |
-| Jenkins not in the command-center catalog | no health check or link in the UI | add `192.168.1.64:8080` to the seed catalog (dev-ops repo) |
+| Jenkins not in the command-center catalog | no health check or link in the UI | add `192.168.1.200:8080` to the seed catalog (dev-ops repo) |
 | Keycloak SSO for Semaphore and Grafana | separate logins | planned |
 | Kubernetes 1.27 is past end of life | no security patches; upgrade gets harder | plan kubespray upgrade path (design doc) |

@@ -1,7 +1,7 @@
 # longhorn
 
 Persistent volumes for the Kubernetes cluster, managed from the **Longhorn UI**, with all data on the
-storage node `nas-server` (192.168.1.13) and its 200 GB disk. Longhorn is the default StorageClass.
+storage node `nas-server` (192.168.1.62) and its 200 GB disk. Longhorn is the default StorageClass.
 
 ```
  app pod (any worker) ── Longhorn engine (same node) ──network──▶ replica: nas-server:/var/lib/longhorn
@@ -30,13 +30,13 @@ Both are set in the inventory ([hosts.yaml](../../semaphore/playbooks-library/ku
 
 ## Setup, in order
 
-1. **Prepare `nas-server`** (done for 192.168.1.13): 4 GB RAM, a data disk mounted on
+1. **Prepare `nas-server`** (192.168.1.62): 4 GB RAM, a data disk mounted on
    `/var/lib/longhorn` (in `/etc/fstab` by UUID), and Semaphore's SSH key in `~vishwas/.ssh/authorized_keys`
-   with `.13` in Semaphore's `known_hosts`.
+   with `.62` in Semaphore's `known_hosts`.
 2. **Repository**: Semaphore checks out `main` from GitHub, so `hosts.yaml` with `nas-server` must be
    there (merge the branch, or point the Semaphore repository at the branch for this run).
 3. **Semaphore**, in project `dev-ops`:
-   1. *Linux: static IP* with CLI args `--limit=nas-server` (pins 192.168.1.13; skip if the router reserves it).
+   1. *Linux: static IP* with CLI args `--limit=nas-server` (pins 192.168.1.62; skip if the router reserves it).
    2. *Kubespray: add workers* with CLI args `--limit=nas-server`. Adds the node with its label and taint.
    3. *K8s: Longhorn prerequisites*: `open-iscsi`, `nfs-common`, `cryptsetup`, `iscsid` on every node.
       (Re-run [`bootstrap.py`](../../semaphore/playbooks-library/semaphore/bootstrap.py) once to create this template.)
