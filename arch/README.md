@@ -5,7 +5,8 @@ about to change ([open items](#open-items), [designs](designs)). Operating one s
 linked from the [systems table](#systems); building one project is in its own README.
 
 **State as of 2026-11-14**, verified against the inventories, `kubectl` on the cluster and the
-Semaphore database that day.
+Semaphore database that day. Changed since: nas-server rebuilt at .62 (2026-11-30), VM agents self-register with a
+control centre on .137 (2026-12-01). A plain-words tour is in the [dev-ops README](../README.md).
 
 **Legend** for every diagram: solid arrow = applied and working; dashed arrow = configured in the repo but
 not applied, planned, or broken (the label says which).
@@ -183,7 +184,7 @@ flowchart TB
         subgraph CLUSTER["Kubernetes proxmox01  v1.27.5, containerd 1.7.5, Calico, MetalLB .230-.250"]
             cp["control-panel-001/002/003<br/>.20 .21 .51<br/>control plane + etcd, also run pods"]
             wk["kube-node-001/002/003<br/>.104 .198 .142"]
-            nas["nas-server .62<br/>storage-only (taint), Longhorn disk<br/>rebuilt 2026-11-30, not yet rejoined"]
+            nas["nas-server .62<br/>storage-only (taint), Longhorn disk<br/>rebuilt 2026-11-30, rejoined, disk to re-add"]
         end
         sem["semaphore .42"]
         inst["installer .44"]
@@ -208,7 +209,7 @@ flowchart TB
 | Harbor v2.15.5 + Trivy | http://192.168.1.173 (HTTP) | private registry; project `infracanary` | [registry playbook](https://github.com/vishwasraiborde19/dev-ops/tree/main/infra-installers/semaphore/playbooks-library/registry), [runbook](https://github.com/vishwasraiborde19/dev-ops/blob/main/infra-installers/harbour/runbook.md) |
 | Control plane | 192.168.1.20, .21, .51 | apiserver :6443, etcd; schedulable | [kubespray inventory](https://github.com/vishwasraiborde19/dev-ops/tree/main/infra-installers/semaphore/playbooks-library/kubernetes) |
 | Workers | 192.168.1.104, .198, .142 | workloads | kubespray |
-| nas-server | 192.168.1.62 | Longhorn storage-only node (rebuilt 2026-11-30, not yet rejoined) | [nfs-installer](https://github.com/vishwasraiborde19/dev-ops/tree/main/infra-installers/nfs/nfs-installer), [longhorn](https://github.com/vishwasraiborde19/dev-ops/tree/main/infra-installers/kube/longhorn) |
+| nas-server | 192.168.1.62 | Longhorn storage-only node (rebuilt 2026-11-30; back in the cluster, Longhorn disk to re-add) | [nfs-installer](https://github.com/vishwasraiborde19/dev-ops/tree/main/infra-installers/nfs/nfs-installer), [longhorn](https://github.com/vishwasraiborde19/dev-ops/tree/main/infra-installers/kube/longhorn) |
 | Longhorn 1.12.2 UI | http://192.168.1.240 | volumes, replicas, snapshots | [longhorn](https://github.com/vishwasraiborde19/dev-ops/tree/main/infra-installers/kube/longhorn) |
 | cluster-monitoring | namespace `monitoring` | kube-prometheus-stack 93.3.0 → central Prometheus | [cluster-monitoring](https://github.com/vishwasraiborde19/dev-ops/tree/main/infra-installers/kube/cluster-monitoring) |
 | platform-config-server | LB 192.168.1.231:9001 | Spring Cloud Config (ns `platform`) | platform-cloud2 repo |
@@ -235,8 +236,8 @@ MetalLB pool `192.168.1.230–250`: in use .230 .231 .232 .240; .241 reserved fo
 | [0005](adr/0005-apps-write-log-files-to-per-app-longhorn-volumes.md) | Apps write log files to per-app Longhorn volumes |
 | [0006](adr/0006-build-fault-injection-into-infra-canary-off-by-default.md) | Build fault injection into infra-canary, off by default |
 | [0007](adr/0007-run-all-java-projects-on-java-25-and-spring-boot-4.md) | Run all Java projects on Java 25 and Spring Boot 4 |
-| [0009](adr/0009-let-vm-agents-trust-admin-addresses-instead-of-tokens.md) | Let VM agents trust admin addresses instead of tokens (not yet deployed) |
-| [0010](adr/0010-open-the-control-centre-ui-to-the-lab-network.md) | Open the control centre UI to the lab network without sign-in (not yet deployed) |
+| [0009](adr/0009-let-vm-agents-trust-admin-addresses-instead-of-tokens.md) | Let VM agents trust admin addresses instead of tokens |
+| [0010](adr/0010-open-the-control-centre-ui-to-the-lab-network.md) | Open the control centre UI to the lab network without sign-in |
 
 ## Open items
 
@@ -250,7 +251,6 @@ MetalLB pool `192.168.1.230–250`: in use .230 .231 .232 .240; .241 reserved fo
 | Longhorn `networkPolicies.metricsScrapeSources` | no Longhorn metrics in Grafana | `install-longhorn.sh` (helm upgrade) on the installer VM |
 | App metrics scrape (`/actuator/prometheus`) | canary/platform metrics not in Prometheus | PodMonitor/ServiceMonitor for kube-prometheus-stack |
 | Stale SSH host keys for kube nodes (Semaphore, installer) | SSH to .104 refused | verify fingerprints out of band, then replace |
-| Deploy self-registering VM agents | fleet is added by hand; workers use tokens | [design](designs/2026-11-vm-agent-self-registration.md), Semaphore view *VM agents* |
 | Control centre UI has no sign-in | any device or pod on the lab network can run commands on every machine | add sign-in, then narrow `vm_admin_ui_allow` ([ADR 0010](adr/0010-open-the-control-centre-ui-to-the-lab-network.md)) |
 | Rotate Harbor robot secrets shared in chat | exposure | Harbor → robot → *Refresh secret*; update `harbor-pull` Secrets |
 | Jenkins not in the command-center catalog | no health check or link in the UI | add `192.168.1.200:8080` to the seed catalog (dev-ops repo) |
