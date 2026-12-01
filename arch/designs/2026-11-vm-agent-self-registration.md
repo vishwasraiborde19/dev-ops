@@ -38,7 +38,7 @@ sequenceDiagram
 
 | Part | Behaviour |
 |---|---|
-| Worker `AGENT_AUTH` | `token` (default, as before) or `network`: no token or password; only loopback and `AGENT_ADMIN_ALLOW` may call. `/health` stays open |
+| Worker `AGENT_AUTH` | `token` (default, as before) or `network`: no token or password; only `AGENT_ADMIN_ALLOW` may call, not even the machine itself. `/health` stays open |
 | Worker `/api/admin` | `GET` shows the admin and the last registration; `POST ?ip=` or `{"url": …}` changes it. The new admin must be inside the allow list |
 | Admin `POST /register` | accepted only from `vmadmin.registration.allow` (empty = off). The address is taken from the connection, not the body |
 | Merge rules | same address: nothing changes. Hand-added hosts are never altered. A registered host moves only when its old address is not online |
@@ -74,7 +74,8 @@ Rollback: run install workers with `-e vm_agent_auth=token`, create tokens, or `
 
 | Risk | Mitigation |
 |---|---|
-| Anyone with a login on the admin VM can control every machine | restrict logins there; revisit when sign-in exists |
+| Root or the control centre's user on the admin VM can control every machine | restrict those logins; revisit when sign-in exists |
+| The control centre shares the observability VM with Grafana and others, which send from the same trusted address | `vm-agent-guard` firewall rule: only root and the control centre's user connect to the agent ports from that VM |
 | Another LAN device takes a trusted address | reserve the admin's address in DHCP |
 | Deleting a registered host: it returns within a minute | stop or uninstall that worker first |
 

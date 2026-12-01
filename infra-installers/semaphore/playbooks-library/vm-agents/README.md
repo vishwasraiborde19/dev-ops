@@ -6,12 +6,13 @@ machine: one control centre, and a worker agent everywhere that registers itself
 
 > **The workers have no tokens or passwords** (`vm_agent_auth: network`,
 > [ADR 0009](../../../../arch/adr/0009-let-vm-agents-trust-admin-addresses-instead-of-tokens.md)). Whoever can use an
-> address in `vm_agent_admin_allow`, including any user or job on the control-centre machine, has a shell on every
-> machine listed here. Reserve that address in DHCP and limit who logs in there.
+> address in `vm_agent_admin_allow` has a shell on every machine listed here. On the control-centre machine that means
+> root and the user the control centre runs as: `admin.yml` blocks other users, services and containers from the
+> agent ports (`vm-agent-guard` service). Reserve that address in DHCP and limit who can use those two accounts.
 
 | File | Does |
 |---|---|
-| `admin.yml` | builds and runs the control centre on the `vm_admin` host (systemd, port 8767) |
+| `admin.yml` | builds and runs the control centre on the `vm_admin` host (systemd, port 8767), behind the guard |
 | `install.yml` | installs or upgrades the worker on `agents` (systemd, port 8765) and waits for it to register |
 | `inventories/lab/` | the machines, and the settings in `group_vars/all/vm-agents.yml` |
 
@@ -30,18 +31,22 @@ For each machine, on the Semaphore server:
 
 1. *VM agents: ping*
 2. *VM agents: install control centre*
-3. *VM agents: plan*, then *VM agents: install workers* with CLI args `["--limit=observability"]`.
+3. *VM agents: plan*, then *VM agents: install workers* with CLI args `["--limit=keycloak"]`.
 4. Open the control centre: `ssh -L 8767:127.0.0.1:8767 vishwas@<vm_admin address>`, then
    `http://127.0.0.1:8767/ui`. The host appears in group `registered`.
 5. Run *install workers* for the rest: `--limit=service_vms` first, `--limit=kubernetes` last.
 
-A control centre already running on your own computer uses the same port: stop it before opening the tunnel.
+Open the tunnel as that user (`ansible_user`); the guard refuses others. A control centre already running on your
+own computer uses the same port: stop it first.
+
+To remove the guard, for example after moving the control centre elsewhere:
+`sudo systemctl disable --now vm-agent-guard`.
 
 ## Changing the control centre's address
 
 Change the `vm_admin` host in the inventory and run both playbooks: workers only accept the addresses in
 `vm_agent_admin_allow`. If the new address is **already** in that list, one machine can be pointed there directly,
-from an allowed address or the machine itself:
+from an allowed address:
 
 ```bash
 curl -X POST 'http://<machine>:8765/api/admin?ip=<control centre>'

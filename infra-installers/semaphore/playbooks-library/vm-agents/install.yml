@@ -119,11 +119,13 @@
             content: "{{ wanted }}\n"
             mode: "0600"
 
+    # asked from the control centre's machine: a worker answers admin addresses only
     - name: Wait for it to register with the control centre
       ansible.builtin.uri:
-        url: "http://127.0.0.1:{{ vm_agent_port }}/api/admin"
+        url: "http://{{ hostvars[inventory_hostname].ansible_host }}:{{ vm_agent_port }}/api/admin"
         return_content: true
       register: registration
+      delegate_to: "{{ groups['vm_admin'][0] }}"
       until: registration.json is defined and registration.json.last.ok
       retries: 5
       delay: 3

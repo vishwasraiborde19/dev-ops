@@ -2,6 +2,8 @@
 # Install or upgrade the control centre (mcp-vm-admin-agent, ai-labs) on the vm_admin host, as the systemd
 # service mcp-vm-admin-agent. It is built there from source (JDK 25 and Maven from apt) and accepts agent
 # registrations from vm_admin_register_allow. Its UI answers only the host itself: use an SSH tunnel.
+# Workers trust this host's address, so a firewall rule (service vm-agent-guard, nftables) lets only root and the
+# control centre's user open connections to the agent ports from here, containers included.
 #
 #   --check        shows whether it would build and changes nothing
 #   second run     changes nothing (same source commit and settings, service running)
@@ -16,6 +18,8 @@
     java_home: "/usr/lib/jvm/java-25-openjdk-{{ {'x86_64': 'amd64', 'aarch64': 'arm64'}[ansible_facts.architecture] }}"
     src_dir: .cache/ai-labs
     register_allow: "{{ vm_admin_register_allow | join(',') }}"
+    guard_ports: "{{ [vm_agent_port, vm_admin_port] | join(', ') }}"
+    guard_uids: "{{ [0, ansible_facts.user_uid] | unique | join(', ') }}"
   tasks:
     - name: Check host and settings
       ansible.builtin.assert:
@@ -54,6 +58,87 @@
         msg: >-
           {{ 'up to date' if installed.stdout_lines[0] == wanted and installed.stdout_lines[-1] == 'active'
              else ('would build and install' if ansible_check_mode else 'building and installing') }}: {{ wanted }}
+
+    # before the control centre is installed or started, so there is no moment without it
+    - name: Firewall tool
+      ansible.builtin.apt:
+        name: nftables
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+      become: true
+      environment:
+        NEEDRESTART_MODE: l
+
+    - name: Guard rules
+      ansible.builtin.copy:
+        dest: /etc/vm-agent-guard.nft
+        mode: "0644"
+        validate: /usr/sbin/nft -c -f %s
+        content: |
+          # Managed by vm-agents/admin.yml. Only these users may connect to the VM agents from this machine.
+          table inet vm_agent_guard
+          delete table inet vm_agent_guard
+          table inet vm_agent_guard {
+            chain output {
+              type filter hook output priority 0; policy accept;
+              tcp dport { {{ guard_ports }} } meta skuid != { {{ guard_uids }} } reject with tcp reset
+            }
+            chain forward {
+              type filter hook forward priority 0; policy accept;
+              tcp dport { {{ guard_ports }} } reject with tcp reset
+            }
+          }
+      become: true
+      register: guard_rules
+
+    - name: Guard service
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/vm-agent-guard.service
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=Only the control centre may connect to the VM agents from this machine
+          DefaultDependencies=no
+          After=local-fs.target nftables.service
+          PartOf=nftables.service
+          Before=network-pre.target
+          Wants=network-pre.target
+
+          [Service]
+          Type=oneshot
+          RemainAfterExit=true
+          ExecStart=/usr/sbin/nft -f /etc/vm-agent-guard.nft
+          ExecReload=/usr/sbin/nft -f /etc/vm-agent-guard.nft
+          ExecStop=/usr/sbin/nft delete table inet vm_agent_guard
+
+          [Install]
+          WantedBy=multi-user.target
+      become: true
+      register: guard_unit
+
+    - name: Apply the guard
+      when: not ansible_check_mode
+      become: true
+      block:
+        - name: Guard enabled and started
+          ansible.builtin.systemd_service:
+            name: vm-agent-guard
+            daemon_reload: "{{ guard_unit is changed }}"
+            enabled: true
+            state: started
+
+        - name: Are the rules loaded
+          ansible.builtin.command: nft list table inet vm_agent_guard
+          register: guard_loaded
+          changed_when: false
+          failed_when: false
+
+        - name: Load changed or missing rules
+          ansible.builtin.systemd_service:
+            name: vm-agent-guard
+            state: reloaded
+          when: guard_rules is changed or guard_loaded.rc != 0
 
     - name: Build and install
       when: >-

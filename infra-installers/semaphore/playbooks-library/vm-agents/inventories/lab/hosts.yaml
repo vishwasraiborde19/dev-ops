@@ -4,7 +4,7 @@ all:
   children:
     vm_admin:                      # the one machine that runs the control centre
       hosts:
-        semaphore:
+        observability:
     agents:
       children:
         service_vms:
