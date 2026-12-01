@@ -14,5 +14,6 @@ rewriting an accepted decision.
 | [0006](0006-build-fault-injection-into-infra-canary-off-by-default.md) | Build fault injection into infra-canary, off by default | Accepted | 2026-11-14 |
 | [0007](0007-run-all-java-projects-on-java-25-and-spring-boot-4.md) | Run all Java projects on Java 25 and Spring Boot 4 | Accepted | 2026-11-30 |
 | [0009](0009-let-vm-agents-trust-admin-addresses-instead-of-tokens.md) | Let VM agents trust admin addresses instead of tokens | Accepted | 2026-11-30 |
+| [0010](0010-open-the-control-centre-ui-to-the-lab-network.md) | Open the control centre UI to the lab network without sign-in | Accepted | 2026-12-01 |
 
 Pending: 0008 — canonical image path (Harbor vs Jenkins → Docker Hub), see open items in [arch/README.md](../README.md#open-items).

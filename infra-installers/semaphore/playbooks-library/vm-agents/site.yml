@@ -1,0 +1,13 @@
+---
+# Install or upgrade everything: the control centre (admin.yml), then the worker agent on every machine
+# (install.yml). If the control centre fails, the workers are not touched. See those files for what they do.
+#
+#   --check            shows what would change and changes nothing
+#   --limit=<hosts>    narrows both; the control centre is installed only if the limit includes its machine
+#
+# Leave the extra var "target" unset: both playbooks would use it.
+- name: Control centre
+  ansible.builtin.import_playbook: admin.yml
+
+- name: Worker agents
+  ansible.builtin.import_playbook: install.yml

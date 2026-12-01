@@ -1,7 +1,8 @@
 ---
 # Install or upgrade the control centre (mcp-vm-admin-agent, ai-labs) on the vm_admin host, as the systemd
 # service mcp-vm-admin-agent. It is built there from source (JDK 25 and Maven from apt) and accepts agent
-# registrations from vm_admin_register_allow. Its UI answers only the host itself: use an SSH tunnel.
+# registrations from vm_admin_register_allow. Its UI answers the host itself (SSH tunnel) and, WITHOUT SIGN-IN,
+# the networks in vm_admin_ui_allow.
 # Workers trust this host's address, so a firewall rule (service vm-agent-guard, nftables) lets only root and the
 # control centre's user open connections to the agent ports from here, containers included.
 #
@@ -18,6 +19,7 @@
     java_home: "/usr/lib/jvm/java-25-openjdk-{{ {'x86_64': 'amd64', 'aarch64': 'arm64'}[ansible_facts.architecture] }}"
     src_dir: .cache/ai-labs
     register_allow: "{{ vm_admin_register_allow | join(',') }}"
+    ui_allow: "{{ vm_admin_ui_allow | join(',') or 'none' }}"
     guard_ports: "{{ [vm_agent_port, vm_admin_port] | join(', ') }}"
     guard_uids: "{{ [0, ansible_facts.user_uid] | unique | join(', ') }}"
   tasks:
@@ -51,7 +53,7 @@
 
     - name: Decide
       ansible.builtin.set_fact:
-        wanted: "{{ head.stdout.split() | first }} {{ register_allow }} {{ vm_admin_port }}"
+        wanted: "{{ head.stdout.split() | first }} {{ register_allow }} {{ ui_allow }} {{ vm_admin_port }}"
 
     - name: Plan
       ansible.builtin.debug:
@@ -166,7 +168,8 @@
         - name: Build and run the installer (a few minutes the first time)
           ansible.builtin.command:
             argv: [bash, install.sh, --build, --java, "{{ java_home }}/bin/java",
-                   --port, "{{ vm_admin_port | string }}", --register-allow, "{{ register_allow }}"]
+                   --port, "{{ vm_admin_port | string }}", --register-allow, "{{ register_allow }}",
+                   --ui-allow, "{{ ui_allow }}"]
             chdir: "{{ src_dir }}/mcp-agents/mcp-vm-admin-agent"
           changed_when: true
           async: 1800
@@ -181,5 +184,7 @@
     - name: How to open it
       ansible.builtin.debug:
         msg: >-
-          ssh -L {{ vm_admin_port }}:127.0.0.1:{{ vm_admin_port }} {{ ansible_user }}@{{ vm_admin_address }}
-          then http://127.0.0.1:{{ vm_admin_port }}/ui
+          {{ 'http://' ~ vm_admin_address ~ ':' ~ vm_admin_port ~ '/ui from ' ~ ui_allow ~ ' (no sign-in)'
+             if ui_allow != 'none' else
+             'ssh -L ' ~ vm_admin_port ~ ':127.0.0.1:' ~ vm_admin_port ~ ' ' ~ ansible_user ~ '@' ~ vm_admin_address
+             ~ ' then http://127.0.0.1:' ~ vm_admin_port ~ '/ui' }}

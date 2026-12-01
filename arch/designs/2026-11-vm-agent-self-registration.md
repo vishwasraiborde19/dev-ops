@@ -42,7 +42,7 @@ sequenceDiagram
 | Worker `/api/admin` | `GET` shows the admin and the last registration; `POST ?ip=` or `{"url": …}` changes it. The new admin must be inside the allow list |
 | Admin `POST /register` | accepted only from `vmadmin.registration.allow` (empty = off). The address is taken from the connection, not the body |
 | Merge rules | same address: nothing changes. Hand-added hosts are never altered. A registered host moves only when its old address is not online |
-| UI | unchanged: still answers only the admin machine (SSH tunnel) |
+| UI | answers the admin machine and the networks in `vmadmin.ui.allow`, without sign-in; the lab opens it to its subnet ([ADR 0010](../adr/0010-open-the-control-centre-ui-to-the-lab-network.md)) |
 
 ## 5. Quality attributes
 
@@ -76,6 +76,7 @@ Rollback: run install workers with `-e vm_agent_auth=token`, create tokens, or `
 |---|---|
 | Root or the control centre's user on the admin VM can control every machine | restrict those logins; revisit when sign-in exists |
 | The control centre shares the observability VM with Grafana and others, which send from the same trusted address | `vm-agent-guard` firewall rule: only root and the control centre's user connect to the agent ports from that VM |
+| Any LAN device or cluster pod can open the control centre | accepted for now (ADR 0010); set `vm_admin_ui_allow: []` to close it |
 | Another LAN device takes a trusted address | reserve the admin's address in DHCP |
 | Deleting a registered host: it returns within a minute | stop or uninstall that worker first |
 

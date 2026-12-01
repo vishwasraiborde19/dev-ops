@@ -236,6 +236,7 @@ MetalLB pool `192.168.1.230–250`: in use .230 .231 .232 .240; .241 reserved fo
 | [0006](adr/0006-build-fault-injection-into-infra-canary-off-by-default.md) | Build fault injection into infra-canary, off by default |
 | [0007](adr/0007-run-all-java-projects-on-java-25-and-spring-boot-4.md) | Run all Java projects on Java 25 and Spring Boot 4 |
 | [0009](adr/0009-let-vm-agents-trust-admin-addresses-instead-of-tokens.md) | Let VM agents trust admin addresses instead of tokens (not yet deployed) |
+| [0010](adr/0010-open-the-control-centre-ui-to-the-lab-network.md) | Open the control centre UI to the lab network without sign-in (not yet deployed) |
 
 ## Open items
 
@@ -250,6 +251,7 @@ MetalLB pool `192.168.1.230–250`: in use .230 .231 .232 .240; .241 reserved fo
 | App metrics scrape (`/actuator/prometheus`) | canary/platform metrics not in Prometheus | PodMonitor/ServiceMonitor for kube-prometheus-stack |
 | Stale SSH host keys for kube nodes (Semaphore, installer) | SSH to .104 refused | verify fingerprints out of band, then replace |
 | Deploy self-registering VM agents | fleet is added by hand; workers use tokens | [design](designs/2026-11-vm-agent-self-registration.md), Semaphore view *VM agents* |
+| Control centre UI has no sign-in | any device or pod on the lab network can run commands on every machine | add sign-in, then narrow `vm_admin_ui_allow` ([ADR 0010](adr/0010-open-the-control-centre-ui-to-the-lab-network.md)) |
 | Rotate Harbor robot secrets shared in chat | exposure | Harbor → robot → *Refresh secret*; update `harbor-pull` Secrets |
 | Jenkins not in the command-center catalog | no health check or link in the UI | add `192.168.1.200:8080` to the seed catalog (dev-ops repo) |
 | Keycloak SSO for Semaphore and Grafana | separate logins | planned |

@@ -82,6 +82,8 @@ def catalog():
          "default", "registry", "Docker Engine and Harbor on the registry VM. Idempotent."),
         ("VM agents: ping", "ansible", ping, [], "VM agents", "default", "vm-agents",
          "SSH, sudo, OS and uptime of every machine in the agent inventory. Changes nothing."),
+        ("VM agents: install all (control centre + workers)", "ansible", f"{agents}/site.yml", [], "VM agents",
+         "default", "vm-agents", "The control centre first, then workers on every machine. CLI args --limit=<hosts>."),
         ("VM agents: install control centre", "ansible", f"{agents}/admin.yml", [], "VM agents", "default",
          "vm-agents", "Build and run mcp-vm-admin-agent on the vm_admin host. Run before the workers."),
         ("VM agents: plan (changes nothing)", "ansible", f"{agents}/install.yml", ["--check", "--diff"],

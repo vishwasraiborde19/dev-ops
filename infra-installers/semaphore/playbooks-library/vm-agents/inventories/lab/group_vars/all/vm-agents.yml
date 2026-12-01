@@ -12,6 +12,10 @@ vm_admin_address: "{{ hostvars[groups['vm_admin'][0]].ansible_host }}"
 # Who may call the workers. Whoever is listed here has a shell on every machine.
 vm_agent_admin_allow:
   - "{{ vm_admin_address }}"
+# Who may open the control centre's UI besides its own machine. It has NO SIGN-IN: anyone listed controls every
+# machine (dev-ops ADR 0010). [] closes it again (SSH tunnel only).
+vm_admin_ui_allow:
+  - 192.168.1.0/24
 # Where the control centre accepts registrations from.
 vm_admin_register_allow:
   - 192.168.1.0/24
